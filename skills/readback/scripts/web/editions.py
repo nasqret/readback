@@ -28,13 +28,14 @@ def git(clone: Path, *args: str) -> str:
 
 
 def blob_digest(clone: Path, commit: str, path: str):
-    proc = subprocess.Popen(["git", "-C", str(clone), "cat-file", "blob", f"{commit}:{path}"],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     h, n = hashlib.sha256(), 0
-    for chunk in iter(lambda: proc.stdout.read(1 << 20), b""):
-        h.update(chunk)
-        n += len(chunk)
-    if proc.wait() != 0:
+    with subprocess.Popen(["git", "-C", str(clone), "cat-file", "blob", f"{commit}:{path}"],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:     # closes the pipe
+        for chunk in iter(lambda: proc.stdout.read(1 << 20), b""):
+            h.update(chunk)
+            n += len(chunk)
+        code = proc.wait()
+    if code != 0:
         raise EditionError(f"{path} is missing at commit {commit[:7]} of the publishing clone")
     return h.hexdigest(), n
 
