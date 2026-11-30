@@ -1,0 +1,2 @@
+{"unit": "1", "title": "Alpha: a weight with a fixed datum",
+ "declarations": [{"name": "A.w", "notation": {"macro": "wt", "slots": ["D", "τ"]}}]}

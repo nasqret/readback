@@ -1,0 +1,107 @@
+{
+ "web": {
+  "title": "The announced proof of the Riemann hypothesis, read as mathematics",
+  "title_em": "Riemann hypothesis",
+  "kicker": "A reading of an announced proof · a working draft",
+  "lead": "A proof was announced on 20 November 2026, as a formal proof in Lean; a condensed version appeared on 25 November. This site reads the condensed proof into mathematics, note by note, and records who has checked what. It does not settle whether the proof is correct.",
+  "status": "Two independent kernels accepted the complete proof, and all five theorems matched the canonical Mathlib challenge.",
+  "status_detail": "Record of 2026-11-20 23:51 UTC; the mathematics has not yet been refereed.",
+  "note": "**What this is.** A working draft, read by AI agents and checked by programs; no mathematician has refereed it. The formal proof it reads is a claim: its authors report that Lean's kernel accepts the five final theorems with the three standard axioms. Nothing here says that the Riemann hypothesis is proved, and this is not an official companion to the announcement.",
+  "site_url": "https://nasqret.github.io/riemann-rev",
+  "repository": "nasqret/riemann-rev",
+  "publishing_repository": "nasqret/riemann-rev",
+  "artifact": {
+   "repository": "https://github.com/lsernau/grh-lean",
+   "edition": "grh-compact",
+   "title": "The condensed Lean proof",
+   "text": "The Lean repository that the write-up reads."
+  },
+  "sources": [
+   {
+    "href": "https://nasqret.github.io/riemann-proof-atlas/",
+    "title": "The proof atlas",
+    "text": "The declarations of the Lean archive placed on a map of the literature; kept at its own address and versioned there."
+   }
+  ],
+  "earlier": {
+   "title": "Earlier materials",
+   "text": "These were made for the original announcement. They are kept at their addresses and are superseded by the write-up above.",
+   "items": [
+    {
+     "href": "atlas/",
+     "title": "The atlas",
+     "text": "an interactive map of the argument of the original announcement",
+     "path": "atlas/index.html"
+    },
+    {
+     "href": "guide/proof-guide.pdf",
+     "title": "The guide (PDF)",
+     "text": "the argument in standard terminology; also [as an animated GIF](guide/proof-guide.gif)",
+     "path": [
+      "guide/proof-guide.pdf",
+      "guide/proof-guide.gif"
+     ]
+    },
+    {
+     "href": "summary/grh-condensed-summary.pdf",
+     "title": "The condensed-proof note of 25 November (PDF)",
+     "text": "our first note on the condensed proof",
+     "path": "summary/grh-condensed-summary.pdf"
+    },
+    {
+     "href": "blueprint/atlas-blueprint.pdf",
+     "title": "The illustrated blueprint (PDF)",
+     "text": "the map as a document, with a link to the source line of every declaration",
+     "path": "blueprint/atlas-blueprint.pdf"
+    }
+   ]
+  },
+  "footer": "The announcement and the Lean archive belong to their author. Everything original on this site may be used for any purpose ([licence](https://github.com/nasqret/riemann-rev/blob/main/LICENSE)).",
+  "writeup_title": "The condensed proof, read as mathematics",
+  "writeup_kicker": "The write-up · a working draft",
+  "writeup_lead": "The Lean proof of the Riemann hypothesis and of its generalization to Dirichlet L-functions in [lsernau/grh-lean](https://github.com/lsernau/grh-lean) (edition grh-compact), read unit by unit: {notes} notes on all {units_with_note} units of the argument, from the five final theorems down, in the order of the argument, with classical results quoted from the literature.",
+  "chapters_heading": "The argument in {chapters_word} chapters",
+  "figure": {
+   "recipe": "zeta-critical-line",
+   "t_max": 80
+  },
+  "screenshot": {
+   "page": "note-main-inequality.html",
+   "width": 1500,
+   "height": 950,
+   "scale": 2,
+   "wait_ms": 3000,
+   "alt": "A note of the browsable proof in reading mode: its PDF pages on the left, the structured proof and the Lean text of the chosen statement on the right"
+  },
+  "google_font": "Inter",
+  "documents": [
+   {
+    "id": "catalogue",
+    "file": "catalogue-full.pdf",
+    "src": "book/handout/catalogue-full.pdf",
+    "title": "The catalogue of quoted results",
+    "link": "Read the catalogue (PDF)",
+    "colour": "dest",
+    "text": "{catalogue_entries:,} background results that the argument uses, classified and referenced; {pages} pages.",
+    "text_writeup": "Every background result that the argument uses, classified as a definition, an elementary lemma, a named theorem or a substantial result, with references; for a named theorem, how the formal statement compares with the published one. {pages:,} pages."
+   }
+  ],
+  "texts": {
+   "browse": "All {notes} notes in the browser, each beside its structured proofs and the Lean lines of its statements, with a page for every chapter.",
+   "front": "The handout's front matter, {front_pages} pages: the title page, the summary, the contents and the overview of the argument. Read it before a chapter. It replaces the condensed-proof note of 25 November.",
+   "reading": "The same mathematics in lighter notation: each short symbol is introduced by a numbered convention that writes its full form, and every use links to it. No links to the Lean source, no remarks on how the notes were made. {reading_pages:,} pages, {reading_size}. For reading from beginning to end.",
+   "handout_writeup": "The whole reading in one PDF: the summary, the overview of the argument, Chapters I–VIII, the catalogue of quoted results and the record of checks. Every statement and every step links to the Lean lines it renders. {handout_pages:,} pages, {handout_size}.",
+   "chapters_writeup": "The same pages in {chapter_pdfs} PDFs: the front matter, one PDF per chapter, and the catalogue with the record of checks. A link into another part opens that part at the right page.",
+   "browse_writeup": "Each note in the browser, beside the structured proofs and the Lean lines of its statements, with a page for every chapter.",
+   "folder": "The structured proofs (every proof a tree of small steps, each quoting the Lean lines it renders), the LaTeX source of every note, the catalogue as data, and a guide for AI agents."
+  },
+  "facts": {
+   "catalogue_entries": {
+    "glob": "book/plan/catalogue/part-*.json",
+    "sum_len_of": "declarations"
+   }
+  },
+  "private": {},
+  "crumb": "The announced proof of the Riemann hypothesis"
+ }
+}

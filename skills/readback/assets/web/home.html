@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title_plain}}</title>
+<meta name="description" content="{{description}}">
+{{font_links}}<style>{{css}}</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-bg" aria-hidden="true">{{figure}}</div>
+  <div class="wrap hero-grid{{solo}}">
+    <div>
+      <div class="label">{{kicker}}</div>
+      <h1>{{title_html}}</h1>
+      <p class="lead">{{lead}}</p>
+      <p class="status">{{status}}</p>
+      <div class="cta">{{buttons}}</div>
+    </div>
+    {{screenshot}}
+  </div>
+</header>
+<main class="wrap">
+{{note}}  <h2 id="read">{{read_heading}}</h2>
+  <p class="stampline">{{read_stamp}}</p>
+  <div class="grid">
+{{cards}}
+  </div>
+{{chapters}}
+{{sources_block}}{{earlier}}</main>
+<footer><div class="wrap">
+  <p>{{built}}. {{figure_caption}}</p>
+  {{footer}}
+</div></footer>
+</body>
+</html>

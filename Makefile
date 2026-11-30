@@ -4,9 +4,9 @@ CODEX_HOME    ?= $(HOME)/.codex
 CODEX_SKILLS  ?= $(CODEX_HOME)/skills
 BIN           ?= $(HOME)/.local/bin
 
-selftest:
-	python3 tests/test_validation.py DossierTests
-	python3 tests/selftest.py
+selftest:         ## every test in tests/: the unit tests (book, reading, notation, site, web, dossiers), then the chain end to end
+	python3 -B -m unittest discover -s tests -p 'test_*.py'
+	python3 -B tests/selftest.py
 
 selftest-lean:     ## additionally exercise the native range reader with the example toolchain
 	READBACK_TEST_LEAN=1 python3 tests/test_validation.py NativeRangeTests

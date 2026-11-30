@@ -1,0 +1,13 @@
+% ---------------------------------------------------------------------------------------------
+%  Hand-written. build_reading.py --light inputs this file after reading-mode.tex, before the generated
+%  light-layer.tex: the sentences that reading-mode.tex defines for the places where the apparatus was cut,
+%  worded for the light edition.
+% ---------------------------------------------------------------------------------------------
+\makeatletter
+\renewcommand{\readingdropnote}[1]{\par{\itshape In this edition the remarks of this section that concern only the
+  bookkeeping of the formal text (lists of arguments, signatures, names and letters of the formal text) are left out;
+  they are in the full edition of this note.\ifnum#1>0\relax\ Numbered remarks keep their numbers.\fi}\par}
+\renewcommand{\ReadingBoxSentence}[1]{this edition leaves out the names of the Lean declarations under
+  the statements and the table of \ConcDecls{} #1 with the formal text, both of which are in the full edition
+  of this note.}
+\makeatother

@@ -12,7 +12,11 @@
     python3 rb.py note SLUG [--new TITLE] [--unit ID] [--refresh]    # build a note and its checks
     python3 rb.py status                 # STATUS.md and map/MAP.md: what is read, what is not
     python3 rb.py site [--out DIR]       # the reading site: map, units, structured proofs, source, each note's PDF beside its Lean text
-    python3 rb.py book                   # assemble the notes into one PDF (experimental)
+    python3 rb.py book [...]             # the book (handout) of the notes: chapters, links, page numbers (references/book.md)
+    python3 rb.py reading [--light] [...]  # the reading edition and the light edition; --survey, --report (references/reading.md)
+    python3 rb.py notation extract|check|report|pointers|slices|letters|all   # the notation graph of the book (references/notation.md)
+    python3 rb.py web build|import|figure|screenshot|readme|render|publish-template|config   # the project website (references/web.md)
+    python3 rb.py claims check|lint|polish   # the typeset overlay of the site's claims (references/overlay.md)
     python3 rb.py upgrade                # from the installed skill, inside an older workspace: take the skill's tools
     python3 rb.py leakscan [PATH] --patterns FILE    # FILE: one regular expression per line, # for a comment
 
@@ -41,9 +45,10 @@ from pathlib import Path
 import signature as sig
 import signature_gate as sgate
 from proof_steps import validate_proof
-from source_ranges import SourceFile, checked_ranges, delimiter, digest, module_path, parsed_ranges, tokens, whole_quote
+from source_ranges import (SourceFile, checked_ranges, delimiter, digest, module_path, parsed_ranges,
+                           quotation_bounds, read_statement_index, statement_bounds, tokens, whole_quote)
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
 
@@ -129,7 +134,11 @@ def git_pin(art: Path) -> tuple:
     return commit, bool(git("status", "--porcelain", "--", ".")), git("rev-parse", "--show-prefix")
 
 
-TOOLS = ("rb.py", "source_ranges.py", "proof_steps.py", "signature.py", "signature_gate.py", "SourceRanges.lean", "site_pages.py")
+TOOLS = ("rb.py", "source_ranges.py", "proof_steps.py", "signature.py", "signature_gate.py", "SourceRanges.lean", "site_pages.py",
+         "book_outline.py", "claims_overlay.py", "book_build.py", "book_links.py", "reading_build.py", "reading_tex.py",
+         "reading_light.py", "reading_light_text.py", "reading_light_report.py", "reading_survey.py")
+PACKAGES = ("notation", "web")                         # folders of scripts that go to tools/ whole (*.py only; examples stay in the skill)
+ASSET_DIRS = ("note", "site", "repair", "book", "reading", "web")   # folders of assets that go to tools/ whole (site holds vendor/)
 # The two agents: which client runs each, with which model and effort. A model of None means the client's own
 # default model. Your own defaults for new workspaces go in ~/.config/readback/agents.json (or the file named by
 # READBACK_CONFIG), e.g. {"writer": {"model": "..."}, "reader": {"model": "..."}}. A workspace records its own values
@@ -172,7 +181,9 @@ def carry_tools(ws: Path) -> list[str]:
     """Copy the tools of this skill into a workspace; returns the files that were new or different."""
     changed = []
     pairs = [(HERE / n, ws / "tools" / n) for n in TOOLS]
-    pairs += [(f, ws / "tools" / d / f.relative_to(ASSETS / d)) for d in ("note", "site", "repair") for f in sorted((ASSETS / d).rglob("*")) if f.is_file()]
+    pairs += [(f, ws / "tools" / d / f.relative_to(ASSETS / d)) for d in ASSET_DIRS if (ASSETS / d).is_dir()
+              for f in sorted((ASSETS / d).rglob("*")) if f.is_file() and "__pycache__" not in f.parts]
+    pairs += [(f, ws / "tools" / pk / f.name) for pk in PACKAGES if (HERE / pk).is_dir() for f in sorted((HERE / pk).glob("*.py"))]
     refs = HERE.parent / "references"                          # the contracts and the method, where both agents can read them
     pairs += [(f, ws / "tools" / "references" / f.name) for f in sorted(refs.glob("*.md"))] if refs.is_dir() else []
     for src, dst in pairs:
@@ -1102,6 +1113,7 @@ def cmd_check(a) -> int:
             for alias in (mid, d.get("name")):
                 if alias:
                     names[alias].add(mid)
+            exact = statement_bounds(src, d, m)
             recorded = m.get("source_ranges")
             if a.lean_ranges:
                 if file in failed_modules:
@@ -1116,12 +1128,13 @@ def cmd_check(a) -> int:
                 if mid not in native[file]:
                     raise ValueError("no supported Lean syntax range for this declaration")
                 fresh = native[file][mid]
-                if recorded is not None and recorded != fresh:
+                if (recorded is not None and any(value != fresh[k] for k, value in recorded.items()) or
+                        exact is not None and exact != src.offsets(fresh["statement"]["span"])):
                     raise ValueError("recorded source ranges disagree with Lean syntax")
                 records, basis = fresh, "lean-parser"
             else:
                 records, basis = recorded, "recorded-source-ranges"
-            if records is not None:
+            if records is not None and "value" in records:
                 parts = checked_ranges(src, d, records)
                 source_checks[mid] = {"basis": basis, "file": file, "file_sha256": src.sha256, "source_ranges": records}
                 bodies[mid] = parts["value"]
@@ -1279,16 +1292,18 @@ def lean_escape(s: str) -> str:
 
 def quote_tex(s: str) -> str:
     out = []
-    for ln in s.split("\n"):
+    for ln in s.replace("\r\n", "\n").split("\n"):
         ind = len(ln) - len(ln.lstrip(" "))
         out.append(r"\leanquoteline{%d}{%s}" % (ind, lean_escape(ln.lstrip(" "))))
     return "".join(out)
 
 
-def statement_text(block: list[str], kind: str) -> str:
+def statement_text(block: list[str], kind: str, exact: str | None = None) -> str:
     text = "\n".join(block).rstrip()
     if kind in ("def", "abbrev", "structure", "class", "inductive", "opaque", "axiom"):
         return text
+    if exact is not None:
+        return exact
     mark = delimiter(text)
     return text[:mark.a].rstrip() if mark and mark.word == ":=" else text
 
@@ -1386,7 +1401,11 @@ def cmd_note(a) -> int:
     tex = (N / f"{a.slug}.tex").read_text(encoding="utf-8")
     by_name = {d["name"]: d for d in idx.values() if d["name"]}
     unit = jload(ws / "reading" / "units" / str(spec["unit"]) / "unit.json") if spec.get("unit") else None
-    led = next((x for x in ledger(ws)["units"] if x["id"] == str(spec.get("unit"))), None)
+    units = ledger(ws)["units"]
+    led = next((x for x in units if str(x["id"]) == str(spec.get("unit"))), None)
+    owner = {mid: str(u["id"]) for u in units for mid in u["members"]}
+    dossier_members = {}
+    statement_index = read_statement_index(ws, S.cfg["artifact"].get("commit"))
     unit_ids = {m["id"] for m in unit["members"]} if unit else set(led["members"]) if led else set()
     problems, conc = [], {}
     for e in spec["declarations"]:
@@ -1398,9 +1417,21 @@ def cmd_note(a) -> int:
         a0, b0 = d["lines"]
         block = S.lines(d0["file"], a0, b0).split("\n")
         mem = next((m for m in (unit or {}).get("members") or [] if isinstance(m, dict) and m.get("id") == d["id"]), {})
+        # A note can quote a declaration from another unit. Read its owner's receipt too.
+        uid = owner.get(d["id"])
+        if uid and uid != str(spec.get("unit")) and uid not in dossier_members:
+            other = jload(ws / "reading" / "units" / uid / "unit.json") or {}
+            dossier_members[uid] = {m["id"]: m for m in other.get("members") or [] if isinstance(m, dict) and "id" in m}
+        source = S.file(d0["file"])
+        try:
+            bounds = quotation_bounds(source, dict(d, file=d0["file"]),
+                                      dossier_members.get(uid, {}).get(d["id"], mem), statement_index.get(d["id"]))
+        except ValueError as exc:
+            sys.exit(f"readback: {d['id']}: {exc}")
+        exact = source.text[slice(*bounds)] if bounds is not None else None
         lean = mem.get("binders") if mem.get("binders_basis") == "lean" and isinstance(mem.get("binders"), list) else None
         conc[e["key"]] = {"name": e["name"], "id": d["id"], "kind": d["kind"], "file": d0["file"], "lines": d["lines"],
-                          "file_sha256": S.module(d0["file"])["file_sha256"], "statement": statement_text(block, d["kind"]),
+                          "file_sha256": S.module(d0["file"])["file_sha256"], "statement": statement_text(block, d["kind"], exact),
                           "in_unit": d["id"] in unit_ids,
                           "binders": [{x: b.get(x) for x in ("name", "kind", "type")} for b in lean] if lean else d.get("binders"),
                           "binders_basis": "lean, by the dossier" if lean else "text"}
@@ -1708,6 +1739,14 @@ def cmd_site(a) -> int:
         print("  NOTE: no licence or notice file was found with the Lean sources; the site says so. Find out the artifact's terms before the site is published.")
     if c["note_pages"] and c["pdf_pages"] and c["lean_lines_marked"] < c["lean_lines_in_notes"]:
         print(f"  NOTE: {c['lean_lines_in_notes'] - c['lean_lines_marked']} of {c['lean_lines_in_notes']} LEAN lines of the notes could not be placed on their pages; the statements are still marked")
+    if "links" in c:                                          # the site's own report: statements placed, formulas, links, size
+        o, k = c.get("overlay", {}), c["links"]
+        print(f"  {c.get('statements_marked', 0)} of {c.get('statements', 0)} statements and {c['lean_lines_marked']} of {c['lean_lines_in_notes']} LEAN lines placed on the pages; "
+              + (f"{o.get('typeset', 0)} texts typeset from the overlay ({o.get('missing', 0)} without an entry, {o.get('rejected', 0)} not passing); "
+                 if o.get("units") else "no typeset overlay (the texts are shown as written); ")
+              + f"{k['links']:,} internal links, {k['broken']} broken; {c.get('bytes', 0) / 1e6:.1f} MB")
+        for x in k.get("examples", [])[:10]:
+            print("  BROKEN LINK:", x)
     return 0
 
 
@@ -1907,67 +1946,50 @@ def cmd_start(a) -> int:
     return 0
 
 
-def cmd_book(a) -> int:
-    ws = find_ws()
-    cfg = cfg_of(ws)
-    L = ledger(ws)
-    order = {u["id"]: i for i, u in enumerate(L["units"])}
-    notes = []
-    for rj in sorted((ws / "notes").glob("*/reader.json")):
-        r = jload(rj)
-        if (rj.parent / r["pdf"]).exists():
-            notes.append((order.get(str(r.get("unit")), 10 ** 6), rj.parent.name, r))
-    notes.sort()
-    if not notes:
-        sys.exit("readback: no built note to put into a book")
-    B = ws / "book"
-    B.mkdir(exist_ok=True)
-    summary = (B / "summary.tex").read_text(encoding="utf-8") if (B / "summary.tex").exists() else \
-        (r"\emph{The summary is written last, by the writer, in \texttt{book/summary.tex}: what the artifact proves, how the chapters depend on each other, "
-         r"what is read and what is not. Take every count from \texttt{book/counts.tex}: this book has \rbNotes{} notes with \rbNotePages{} pages, "
-         r"on \rbUnitsWithNote{} of \rbUnits{} units.}")
-    read = {str(r.get("unit")) for _, _, r in notes}
-    grey = [u for u in L["units"] if u["id"] not in read]
-    cen = jload(ws / "reading" / "census.json") or census(ws)
-    idx, t = decl_index(cen), cen["totals"]
-    rows = unit_states(ws, L, idx)
-    checks = [chk.get("counts", {}) for _, _, chk, *_ in rows if isinstance(chk, dict)]
-    members = {m for u in L["units"] for m in u["members"]}
-    cone = set(cen.get("cone") or [m["module"] for m in cen["modules"]])
-    counts = {"Modules": t["modules"], "Lines": t["lines"], "Declarations": t["declarations"], "ConeModules": len(cone),
-              "ConeDeclarations": sum(1 for d in idx.values() if d["module"] in cone), "Sorry": t["sorry"], "AxiomDeclarations": len(t["axioms"]),
-              "Units": len(rows), "UnitsWithNote": sum(1 for r in rows if r[1] == "note"), "UnitsChecked": sum(1 for r in rows if r[1] in ("note", "proofs")),
-              "UnitsNotRead": sum(1 for r in rows if r[1] == "unread"), "Members": len(members),
-              "InNoUnit": sum(1 for i, d in idx.items() if d["module"] in cone and i not in members),
-              "MemberTheorems": sum(1 for m in members if idx.get(m, {}).get("kind") in ("theorem", "lemma")),
-              "StructuredProofs": sum(c.get("proofs", 0) for c in checks), "Steps": sum(c.get("steps", 0) for c in checks),
-              "LeafSteps": sum(c.get("leaves", 0) for c in checks),
-              # lines of the members' theorems after their statement lines, as the contract of the ledger defines them
-              "ProofLines": sum(idx[m]["lines"][1] - idx[m]["statement_lines"][1] for m in members if idx.get(m, {}).get("kind") in ("theorem", "lemma")),
-              "ProofLinesInStructuredProofs": sum(c.get("proof_lines", 0) for c in checks),
-              "Notes": len(notes), "NotePages": sum(r.get("pages") or 0 for _, _, r in notes)}
-    (B / "counts.tex").write_text("% generated by rb.py book from the records of the workspace; do not edit. Use these in summary.tex.\n"
-                                  + "".join("\\newcommand{\\rb%s}{%s}\n" % (k, f"{v:,}".replace(",", "{,}")) for k, v in counts.items()), encoding="utf-8")
-    tex = [r"\documentclass[11pt,a4paper]{report}", r"\usepackage{fontspec}\IfFontExistsTF{Libertinus Serif}{\setmainfont{Libertinus Serif}}{}",
-           r"\usepackage{pdfpages}\usepackage{xcolor}\usepackage[hidelinks]{hyperref}",
-           r"\input{counts.tex}", r"\begin{document}", r"\begin{titlepage}\centering\vspace*{4cm}{\Huge\bfseries %s\par}\vspace{1cm}{\Large read back into mathematics\par}"
-           r"\vfill{\small assembled by readback %s}\end{titlepage}" % (tex_escape(cfg["name"]), VERSION),
-           r"\chapter*{Summary}", summary, r"\section*{Chapters}", r"\begin{itemize}"]
-    tex += [r"\item %s (%s pages)" % (tex_escape(r["title"]), r.get("pages", "?")) for _, _, r in notes]
-    tex += [r"\item {\color{gray}%s --- not read yet}" % tex_escape(u["title"]) for u in grey]
-    tex += [r"\end{itemize}", r"\tableofcontents"]
-    tex += [r"\includepdf[pages=-,addtotoc={1,chapter,0,{%s},ch:%s}]{../notes/%s/%s}" % (tex_escape(r["title"]), s, s, r["pdf"]) for _, s, r in notes]
-    tex.append(r"\end{document}")
-    (B / "book.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
-    if not (shutil.which("latexmk") and shutil.which("lualatex")):
-        sys.exit("readback: latexmk or lualatex is not installed; book/book.tex and book/counts.tex are written, the PDF is not built")
-    r = subprocess.run(["latexmk", "-lualatex", "-interaction=nonstopmode", "-halt-on-error", "-outdir=build", "book.tex"], cwd=B, capture_output=True, text=True)
-    if r.returncode != 0:
-        print(r.stdout[-2000:])
-        return 1
-    shutil.copyfile(B / "build" / "book.pdf", B / "book.pdf")
-    print(f"book: book/book.pdf from {len(notes)} notes; {len(grey)} units listed as not read yet (experimental assembly)")
-    return 0
+# The five components that have their own command line: rb.py hands them the rest of the arguments unchanged.
+# book -> book_build.main, reading -> reading_build.main (--survey: reading_survey.main, --report: reading_light_report.main),
+# notation -> notation.cli.main, web -> web.cli.main, claims -> claims_overlay.main.
+DELEGATED = ("book", "reading", "notation", "web", "claims")
+WEB_WITH_WS = ("build", "import", "figure", "config")      # `rb.py web build --out DIR` takes the workspace around the current folder
+
+
+def delegate(cmd: str, argv: list[str]) -> int:
+    """Run one of the delegated components with the rest of the command line."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    sys.dont_write_bytecode = True
+    has_help = any(x in ("-h", "--help") for x in argv)
+    if cmd == "book":
+        import book_build
+        return book_build.main(argv)
+    if cmd == "reading":
+        rest = [x for x in argv if x not in ("--survey", "--report")]
+        flag = "--survey" if "--survey" in argv else "--report" if "--report" in argv else None
+        if flag == "--survey":
+            import reading_survey
+            return reading_survey.main(rest)
+        if flag == "--report":
+            import reading_light_report
+            ws = next((x for x in rest if not x.startswith("-")), None)
+            return reading_light_report.main([ws or str(find_ws())])
+        import reading_build
+        if has_help:
+            print("rb.py reading --survey [...]: the terminology survey (reading_survey.py); rb.py reading --report [WS]: the report of the light edition\n")
+        return reading_build.main(argv)
+    if cmd == "notation":
+        import notation.cli as nc
+        if argv and argv[0] in nc.COMMANDS and "--ws" not in argv and not has_help:
+            argv = argv + ["--ws", str(find_ws())]
+        return nc.main(argv)
+    if cmd == "web":
+        import web.cli as wc
+        if argv and argv[0] in WEB_WITH_WS and not has_help and (len(argv) == 1 or argv[1].startswith("-")):
+            argv = [argv[0], str(find_ws())] + argv[1:]
+        return wc.main(argv)
+    import claims_overlay
+    if "--ws" not in argv and not has_help:
+        argv = ["--ws", str(find_ws())] + argv
+    return claims_overlay.main(argv)
 
 
 # ------------------------------------------------------------------------------------------------ leak scan
@@ -1997,6 +2019,8 @@ def cmd_leakscan(a) -> int:
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] in DELEGATED:
+        return delegate(sys.argv[1], sys.argv[2:])
     ap = argparse.ArgumentParser(prog="rb.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=VERSION)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2008,7 +2032,12 @@ def main() -> int:
     sub.add_parser("census", help="read the Lean files again and rewrite reading/census.json (names and imports; nothing is compiled)")
     sub.add_parser("units", help="rewrite reading/units.proposal.json from the census")
     sub.add_parser("status", help="rewrite STATUS.md, map/MAP.md and map/map.json from the ledger (or the proposal), the checks and the notes")
-    sub.add_parser("book", help="assemble the built notes into book/book.pdf (experimental)")
+    for name, h in (("book", "the book (handout): the built notes in the order of readback.json \"book\", front and back matter, links, page numbers, chapter PDFs (references/book.md)"),
+                    ("reading", "the reading edition and, with --light, the light edition; --survey: terminology survey; --report: light-edition report (references/reading.md)"),
+                    ("notation", "the notation graph: extract | check | report | pointers | slices | letters | all (references/notation.md)"),
+                    ("web", "the project website: build | import | figure | screenshot | readme | render | publish-template | config (references/web.md)"),
+                    ("claims", "the typeset overlay of the site's claims: check | lint | polish (references/overlay.md)")):
+        sub.add_parser(name, help=h, add_help=False)       # the component's own parser reads the rest: `rb.py NAME --help`
     p = sub.add_parser("start", help="start the writer (Claude Code) or the reader (Codex) in a workspace, with its model, effort and first prompt; "
                                      "makes the workspace when there is none")
     p.add_argument("role", choices=("writer", "reader"))
@@ -2035,7 +2064,7 @@ def main() -> int:
     p.add_argument("--slug", help="send: a short name, lower-case letters, digits, hyphens")
     p.add_argument("--subject", default="", help="send: one line")
     p.add_argument("--body", help="send: a file with the text (keep drafts under build/mail/), or - for standard input")
-    p.add_argument("--payload", nargs="*", help="send: files to attach")
+    p.add_argument("--payload", nargs="*", action="extend", default=[], help="send: files to attach; several files after one flag, and the flag more than once, all are attached")
     p.add_argument("--skip-present", action="store_true", help="watch, wait: do not announce messages that are already there")
     p = sub.add_parser("root", help="show the root module, or set it (the owner's decision) and make census, units and status again")
     p.add_argument("module", nargs="?")
@@ -2062,7 +2091,7 @@ def main() -> int:
         census(find_ws()); return 0
     if a.cmd == "units":
         units(find_ws()); return 0
-    return {"init": cmd_init, "mail": cmd_mail, "check": cmd_check, "note": cmd_note, "status": cmd_status, "book": cmd_book, "site": cmd_site, "upgrade": cmd_upgrade, "start": cmd_start, "ledger": cmd_ledger, "root": cmd_root,
+    return {"init": cmd_init, "mail": cmd_mail, "check": cmd_check, "note": cmd_note, "status": cmd_status, "site": cmd_site, "upgrade": cmd_upgrade, "start": cmd_start, "ledger": cmd_ledger, "root": cmd_root,
             "leakscan": cmd_leakscan, "signature": cmd_signature}[a.cmd](a)
 
 

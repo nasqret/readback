@@ -7,11 +7,19 @@
 | Python 3.9 or later | everything | `python3 --version` |
 | LuaLaTeX with `latexmk`, and the fonts Libertinus, Inter, JetBrains Mono, STIX Two Math, DejaVu (all in a full TeX Live) | building notes and the book | `latexmk --version`, `lualatex --version` |
 | poppler (`pdftocairo`, `pdfinfo`, `pdftotext`) | the pictures of a note's pages on the site, with their marks; without it the PDF is shown in a frame | `pdfinfo -v` |
+| *optional* `pypdf` (`python3 -m pip install pypdf`) | the book's link check, the chapter PDFs, the checks of the light edition; without it they are reported as "not run", never as passed | `python3 -c "import pypdf"` |
+| *optional* node 22 or later (with a global `WebSocket`) and Chrome or Chromium | typeset claims on the site (KaTeX at build time) and the photograph of the reading mode for the project website (`rb.py web screenshot`); Chrome is found by `READBACK_CHROME` or the usual places | `node --version` |
 | the artifact’s own Lean toolchain, plus Lake for a Lake project | confirming compilation and running `check UNIT --lean-ranges` | build the relevant Lake target in the artifact first |
 | Claude Code | the writer | `claude --version` |
 | Codex | the reader | |
 
-`rb.py` uses the Python standard library only. Without LaTeX everything except notes and the book works.
+`rb.py` uses the Python standard library only. Without LaTeX everything except notes, the book and the editions
+works; without pypdf, node or Chrome the parts named above are skipped and say so.
+
+**Disk space.** The reading and light editions copy every note and run LuaLaTeX over them; `rb.py reading` refuses to
+start with less than 2 GiB free on the volume of the workspace and says so. `READING_MIN_FREE_GIB=1 rb.py reading ...`
+lowers the margin (at your risk); `--source-only` writes and lints the sources and needs no margin. Delete
+`book/reading/build/` and the output folders of a regression when you have compared them.
 
 ## Install
 
@@ -147,6 +155,6 @@ what was read and what was taken for granted; did either agent accept a claim of
 
 `git pull && make install` updates the writer's skill and the two start commands; `readback-codex` updates the
 reader's skill when it starts. A workspace keeps the tools it was made with: inside it,
-`python3 ~/.claude/skills/readback/scripts/rb.py upgrade` takes the skill's tools, and `upgrade --instructions`
+`python3 ~/.claude/skills/readback/scripts/rb.py upgrade` takes the skill's tools (scripts, the `notation` and `web` packages, the assets of the site with its vendored KaTeX and PDF.js, the book, the editions and the website, and the references), and `upgrade --instructions`
 also writes `CLAUDE.md`, `AGENTS.md` and the protocol again. Never copy single files in by hand: the tools belong
 together. `make uninstall` removes both skills and the two commands.

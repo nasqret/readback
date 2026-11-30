@@ -1,0 +1,47 @@
+{
+ "schema": "readback/reading-edition-rules/1",
+ "about": "What the reading edition leaves out of the section 'Notes on the formal text' of each note (a remark is named by its run-in title; sha256 is that of its text when it was read and classified as purely about Lean bookkeeping; a remark that has changed since is kept), and the edits of sentences that pointed into the removed apparatus (each must match exactly one place, white space aside).",
+ "notes": {
+  "alpha": {
+   "drop": [
+    {
+     "block": "Names and arguments.",
+     "why": "lists of arguments as a program reads them from the source",
+     "sha256": "da4f1168e7f239f6d8f13e5f8e36e07dde8c5c9f9193a3f672037874d3d596ba"
+    }
+   ],
+   "edit": [
+    {
+     "old": "The opening box.",
+     "new": "The opening box of this edition.",
+     "why": "example of an edit that must match exactly one place"
+    }
+   ]
+  },
+  "beta": {
+   "drop": [
+    {
+     "block": "Names and arguments.",
+     "why": "bookkeeping of the formal names",
+     "sha256": "d14d577d2170959e4f65e09992ed6a32c3168987775839fcdff8664fdd1e4fa8"
+    }
+   ]
+  }
+ },
+ "titlepage": {
+  "edit": [
+   {
+    "old": "\\end{titlepage}",
+    "new": "\\ReadingEditionNote\n\\end{titlepage}",
+    "why": "what this edition leaves out"
+   }
+  ]
+ },
+ "summary": {
+  "edit": [],
+  "replace_from": "\\subsection*{How to read it}"
+ },
+ "overview": {
+  "edit": []
+ }
+}

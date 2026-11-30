@@ -210,3 +210,137 @@ def checked_ranges(src, decl, records):
     if b > c or (decl.get("written") and not a <= src.offset(name_line, name_col) < b):
         raise ValueError("statement and value ranges are misordered or miss the declaration name")
     return parts
+
+
+STATEMENT_RECEIPTS = ("source_ranges", "statement_corrected", "statement_full", "statement_span", "statement_lean_full")
+
+
+def read_statement_index(ws, commit):
+    """Optional source receipts for declarations quoted from outside the available dossiers."""
+    path = ws / "reading/statement-ranges.json"
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_bytes())
+    if (not isinstance(data, dict) or data.get("schema") != "readback/statement-ranges/1"
+            or not commit or data.get("commit") != commit or not isinstance(data.get("by_id"), dict)):
+        raise ValueError(f"{path}: invalid statement range index or wrong artifact commit")
+    for did, row in data["by_id"].items():
+        if (not isinstance(row, dict) or not isinstance(row.get("file"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", str(row.get("file_sha256")))
+                or not isinstance(row.get("statement_span"), dict)):
+            raise ValueError(f"{path}: incomplete source receipt for {did}")
+    return data["by_id"]
+
+
+def quotation_bounds(src, decl, member, indexed):
+    own = statement_bounds(src, decl, member)
+    if indexed is None:
+        return own
+    if indexed["file"] != decl["file"]:
+        raise ValueError("indexed statement belongs to a different file")
+    other = statement_bounds(src, decl, indexed)
+    if own is not None and own != other:
+        raise ValueError("indexed statement disagrees with its dossier")
+    return other
+
+
+def statement_bounds(src, decl, member):
+    """Resolve every supplied spelling of an exact statement to the same slice of the source.
+
+    No receipt means the caller keeps its existing line-census or full-declaration policy.
+    Recorded ranges bind text to source. A native check can additionally compare the Lean parse.
+    """
+    if not any(k in member for k in STATEMENT_RECEIPTS):
+        return None
+    records = []
+    if "source_ranges" in member:
+        pair = member["source_ranges"]
+        if not isinstance(pair, dict) or set(pair) not in ({"statement"}, {"statement", "value"}):
+            raise ValueError("invalid source_ranges")
+        if "value" in pair:
+            checked_ranges(src, decl, pair)
+        records.append(pair["statement"])
+    records.extend(member[k] for k in ("statement_corrected", "statement_full", "statement_span") if k in member)
+    if not records:
+        raise ValueError("statement_lean_full has no source range")
+    left, right = src.line_range(decl["lines"])
+    if ("file_sha256" in member and member["file_sha256"] != src.sha256 or
+            "sha256" in member and member["sha256"] != decl.get("sha256")):
+        raise ValueError("statement belongs to a different source revision")
+    agreed = None
+    for r in records:
+        if not isinstance(r, dict):
+            raise ValueError("invalid statement receipt")
+        a, b = src.offsets(r.get("span"))
+        if not left <= a < b <= right:
+            raise ValueError("statement range outside declaration")
+        if agreed is not None and (a, b) != agreed:
+            raise ValueError("conflicting statement spans")
+        agreed = a, b
+        quote = src.text[a:b]
+        if digest(quote) != r.get("sha256") or ("lean" in r and r["lean"] != quote):
+            raise ValueError("statement receipt differs from source")
+        if "lines" in r:
+            src.line_range(r["lines"])
+            if r["lines"] != src.line_numbers(a, b):
+                raise ValueError("statement lines disagree with its span")
+        if "census_statement_lines" in r and r["census_statement_lines"] != decl.get("statement_lines"):
+            raise ValueError("statement receipt disagrees with its census lines")
+    if "statement_lean_full" in member and member["statement_lean_full"] != quote:
+        raise ValueError("statement_lean_full differs from source")
+    if "statement_lines" in member and member["statement_lines"] not in (decl.get("statement_lines"), src.line_numbers(a, b)):
+        raise ValueError("member statement lines disagree with its census and exact span")
+    name_line, name_col = map(int, decl["id"].rsplit(":", 2)[1:])
+    if decl.get("written") and not a <= src.offset(name_line, name_col) < b:
+        raise ValueError("statement misses the declaration name")
+    # Native slices start at the declaration keyword, reader slices may also include modifiers.
+    before_name = src.offset(name_line, name_col) if decl.get("written") else b
+    head = list(tokens(src.text, left, before_name))
+    if not any(t.a >= a and t.depth == 0 and t.word == decl["kind"] for t in head) or any(t.a < a < t.b for t in head):
+        raise ValueError("statement misses the declaration keyword")
+    # With a value, the next token must introduce it. In particular, a line range
+    # ending after ':= by', or a freshly rehashed prefix at 'let x :=', is not a statement.
+    following = next(tokens(src.text, b, right), None)
+    for r in records:
+        if "value_delimiter" in r:
+            mark = r["value_delimiter"]
+            if (following is None or not isinstance(mark, dict) or mark.get("text") != following.word or
+                    src.offsets(mark.get("span")) != (following.a, following.b)):
+                raise ValueError("recorded value delimiter disagrees with source")
+    if following is None:
+        if decl["kind"] not in {"axiom", "opaque", "structure", "class", "inductive"}:
+            raise ValueError("statement includes its value or misses the value delimiter")
+    elif following.word not in {":=", "|", "where"}:
+        raise ValueError("statement does not end at a value delimiter")
+    else:
+        if "source_ranges" in member and "value" in member["source_ranges"]:
+            value = member["source_ranges"]["value"]
+            if value is None:
+                raise ValueError("statement has a value but the recorded value is null")
+            value_start, _ = src.offsets(value["span"])
+            if following.word == ":=":
+                next_token = next(tokens(src.text, following.b, right), None)
+                expected = next_token.a if next_token else None
+            else:
+                expected = following.a
+            if expected != value_start:
+                raise ValueError("statement and value disagree on the declaration delimiter")
+    # Plain top-level local bindings consume their own assignment. Stop this extra
+    # lexical check at syntax whose ownership calls for the Lean parser.
+    pending, prev = 0, None
+    for t in tokens(src.text, a, b):
+        if t.depth != 0:
+            continue
+        if prev != "." and t.word in {"by", "do", "calc", "fun", "match", "if", "from", "where", "with", "|", "=>", "←"}:
+            break
+        if prev != "." and t.word in {"let", "letI", "let_fun", "have", "haveI", "suffices"}:
+            pending += 1
+        elif t.word == ":=":
+            if not pending:
+                raise ValueError("statement crosses its value delimiter")
+            pending -= 1
+        prev = t.word
+    else:
+        if pending and following and following.word == ":=":
+            raise ValueError("statement ends inside a local binding")
+    return agreed

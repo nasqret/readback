@@ -1,0 +1,64 @@
+% ---------------------------------------------------------------------------------------------
+%  The macros of the book (generic; book_build.py copies this file to generated/book-macros.tex and inputs it after the
+%  preamble). Every definition is \providecommand-guarded, so that a project's own preamble may define a macro first.
+%
+%  \handoutchapter{numeral}{title}        opens a chapter
+%  \begin{unitlist} \unitentry{id}{title}{state}{state words}{facts} \end{unitlist}   the units of a chapter, with their state
+%  \includenote{path.pdf}{title}{note:slug}   a note, unchanged, every link of it restored (newpax), continuous page numbers
+%
+%  Page numbers. The book counts every page once (printed number = PDF page label = PDF page number); the page counter is
+%  1 on the title page and 2 on the page after it. A note keeps its own running number "k / n" (bottom centre, 15 mm above
+%  the edge); on the book's page that number is covered by a white box and the book's own number is printed there, and the
+%  note's number is moved, small and faint, to the bottom right as "note p. k/n" (k counted within the included file, n its
+%  page count read from the file). The geometry (90..120 mm, 12.5 mm, 105 mm, 15 mm) is that of the note template of the skill.
+% ---------------------------------------------------------------------------------------------
+\RequirePackage{xcolor}
+\RequirePackage{pdfpages}
+\RequirePackage{etoolbox}
+\RequirePackage{needspace}
+\RequirePackage{newpax}
+\providecolor{ink}{HTML}{1F2933}
+\providecolor{muted}{HTML}{616E7C}
+\providecolor{accent}{HTML}{1C5D99}
+\providecolor{stnote}{HTML}{2E7D32}
+\providecolor{stproofs}{HTML}{1C5D99}
+\providecolor{stdossier}{HTML}{B26A00}
+\providecolor{stunread}{HTML}{9AA5B1}
+\providecolor{boxbg}{HTML}{F3F6FA}
+\providecolor{notefaint}{HTML}{7B8794}
+\newpaxsetup{usefileattributes=true}
+
+\providecommand{\handoutchapter}[2]{%
+  \clearpage\phantomsection\addcontentsline{toc}{section}{#1.\quad #2}%
+  {\sffamily\color{muted}\small Chapter #1}\par\vspace{-0.3em}%
+  {\sffamily\bfseries\LARGE\color{ink} #2\par}\vspace{0.8em}}
+\ifcsname unitlist\endcsname\else
+\newenvironment{unitlist}{\begin{list}{}{\leftmargin=0pt\itemsep=0.55em\parsep=0pt}}{\end{list}}
+\fi
+\providecommand{\unitentry}[5]{\item[]\needspace{3\baselineskip}%
+  {\color{st#3}\Large$\bullet$}\enspace{\bfseries #2}\enspace{\small\color{muted}(unit #1)}\par
+  \hspace*{1.4em}\begin{minipage}[t]{\dimexpr\linewidth-1.4em}\small #4.\ {\color{muted}#5.}\end{minipage}}
+
+\apptocmd{\titlepage}{\setcounter{page}{1}}{}{}
+\apptocmd{\endtitlepage}{\setcounter{page}{2}}{}{}
+\ifdefined\notestart\else\newcount\notestart\fi
+\providecommand{\notetotal}{0}
+\gdef\notetotal{0}
+\providecommand{\notepagenumbers}{%
+  \unitlength=1mm
+  \ifnum\value{page}>\notestart
+    \put(90,12.5){\color{white}\rule{30\unitlength}{5.5\unitlength}}%
+  \fi
+  \put(105,15){\makebox(0,0){\raisebox{0pt}[0pt][0pt]{\normalfont\normalsize\color{black}\thepage}}}%
+  \put(175,15){\makebox(0,0)[r]{\raisebox{0pt}[0pt][0pt]{\sffamily\fontsize{7.6}{9}\selectfont\color{notefaint}%
+    note p.\,\number\numexpr\value{page}-\notestart+1\relax/\notetotal}}}}
+\providecommand{\includenote}[3]{%
+  \xdef\notetotal{\directlua{local d=pdfe.open("\luaescapestring{#1}"); if d then tex.sprint(pdfe.getnofpages(d)); pdfe.close(d) else tex.sprint("0") end}}%
+  \includepdf[pages=-,link,linkname=#3,addtotoc={1,subsection,2,{#2},#3},
+    pagecommand*={\global\notestart=\value{page}\relax},picturecommand={\notepagenumbers}]{#1}}
+% newpax: write the note's own destinations and links to <note>.newpax and restore them in the book
+\NewCommandCopy{\includeprintednote}{\includenote}
+\renewcommand{\includenote}[3]{%
+  \begingroup\hypersetup{pdflinkmargin=0pt}%
+  \directlua{require("newpax").writenewpax(string.sub("\luaescapestring{#1}",1,-5))}%
+  \includeprintednote{#1}{#2}{#3}\endgroup}

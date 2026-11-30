@@ -1,12 +1,12 @@
 # The write-up: summary and chapters
 
-Status: **experimental**. `rb.py book` assembles the built notes into `book/book.pdf` with LuaLaTeX. The summary
-is plain LaTeX in `book/summary.tex`; the macros of a note's preamble (`\m`, `\kw`, the theorem boxes) are not
-available there, so write formulas with ordinary `$…$`. The guide to the chapters, the list of what remains and
-the merged concordance described below are not generated yet: write them into the summary by hand, from
-`STATUS.md`. The command assembles: a title page, the
-summary from `book/summary.tex`, the list of chapters with the unread units greyed, a table of contents, then
-the notes in the order of the units. The method below is the plan; it has not been run on a large artifact yet.
+`rb.py book` (`references/book.md` has its command line, outline, links, page numbers and hooks) assembles the built
+notes into `book/book.pdf` with LuaLaTeX. The summary is plain LaTeX in `book/summary.tex`; the macros of a note's
+preamble (`\m`, `\kw`, the theorem boxes) are not available there, so write formulas with ordinary `$…$`. The guide to
+the chapters and the merged concordance described below are not generated: write them into the summary by hand, from
+`STATUS.md`, or produce them with a hook. The command assembles a title page, the summary, a table of contents, the
+chapters of `readback.json` "book" (unread units listed in grey) and the notes in their order. This chapter is
+about what the summary says; the reading and light editions (`references/reading.md`) are made from the same book.
 
 ## What the write-up is
 
@@ -31,7 +31,7 @@ all of them can write:
   If two notes clash, fix the later note.
 - The book is rebuilt from the notes by one command; nothing in it is edited by hand except `summary.tex` and
   the guide.
-- No count in the summary is typed. `rb.py book` writes `book/counts.tex` with one macro per count
+- No count in the summary is typed. `rb.py book` writes `book/generated/rb-counts.tex` with one macro per count
   (`\rbUnits`, `\rbUnitsWithNote`, `\rbMembers`, `\rbInNoUnit`, `\rbStructuredProofs`, `\rbSteps`, `\rbLeafSteps`,
   `\rbProofLines`, `\rbNotes`, `\rbNotePages`, `\rbModules`, `\rbLines`, `\rbDeclarations`, `\rbSorry`, …) and loads it
   before the summary. A number that is not there is computed by a small program kept beside the summary.

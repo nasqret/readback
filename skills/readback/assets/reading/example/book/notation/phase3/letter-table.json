@@ -1,0 +1,55 @@
+{
+ "schema": "readback/letter-table/1",
+ "status": "example",
+ "conventions": [
+  {
+   "proposal_id": "I.0",
+   "id": "I.1",
+   "chapter": "I",
+   "notes": [
+    "alpha"
+   ],
+   "level": "note",
+   "fixes": [
+    "D"
+   ],
+   "sentence": "In this note, D is admissible data.",
+   "kind": "drops_arguments",
+   "light_forms": [
+    {
+     "full": "w(#1,#2)",
+     "light": "w(#2)",
+     "status": "licensed",
+     "dropped": [
+      "D"
+     ],
+     "removed": 1,
+     "notes": [
+      "alpha"
+     ],
+     "lean": "A.w",
+     "full_args": [
+      "D",
+      "τ"
+     ],
+     "withheld_notes": []
+    }
+   ],
+   "removed_proposal": 1,
+   "removed_final": 1,
+   "withheld_default": 0
+  }
+ ],
+ "counts": {
+  "per_chapter": {
+   "I": {
+    "firm": 1,
+    "proposal_removed": 1
+   }
+  },
+  "total": {
+   "firm": 1,
+   "proposal_removed": 1
+  }
+ }
+}

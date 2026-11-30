@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title_plain}}</title>
+<meta name="description" content="{{description}}">
+{{font_links}}<style>{{css}}</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <a class="crumb" href="../index.html">← {{home_title}}</a>
+  <div class="label">{{kicker}}</div>
+  <h1>{{title_html}}</h1>
+  <p class="lead">{{lead}}</p>
+  <p class="status">{{status}}</p>
+  <div class="cta">{{buttons}}</div>
+</div></header>
+<main class="wrap">
+{{note}}  <h2 id="current">The current edition <span class="sub">edition {{edition}} of {{edition_day}}</span></h2>
+  <p class="stampline">{{current_stamp}}</p>
+  {{what_changed}}
+  <div class="grid">
+{{cards}}
+  </div>
+{{chapters}}
+  <h2 id="editions">Every edition <span class="sub">{{n_editions}} editions since {{first_day}}</span></h2>
+  <p class="stampline">{{editions_stamp}}</p>
+  <p class="what">Each edition is a commit of the publishing repository, and its handout stays at that commit: the
+  links below are pinned to it (<em>view</em> shows the PDF on GitHub, <em>PDF</em> downloads it). The SHA-256 identifies
+  the file: compare it with <code>shasum -a 256 handout.pdf</code>. Times are UTC.</p>
+  <div class="scroll"><table>
+   <thead><tr><th>edition</th><th>published</th><th>what changed</th><th>commit</th><th>handout SHA-256</th><th>handout</th></tr></thead>
+   <tbody>
+{{edition_rows}}
+   </tbody>
+  </table></div>
+  <p class="fine">{{editions_fine}}</p>
+</main>
+<footer><div class="wrap">
+  {{footer}}
+</div></footer>
+</body>
+</html>

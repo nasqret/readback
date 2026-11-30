@@ -1,0 +1,44 @@
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\usepackage{amsmath,amsthm,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{leancol}{HTML}{555555}\definecolor{inksoft}{HTML}{333333}
+\newtheorem{theorem}{Theorem}[section]
+\newcommand{\sect}[2]{\refstepcounter{section}\label{#2}\par\medskip\noindent\textbf{\thesection\ #1}\par}
+\newcommand{\head}[1]{\par\medskip\noindent\textbf{#1}\par}
+\newcommand{\subhead}[1]{\par\medskip\noindent\textbf{#1}\enspace}
+\newcommand{\leanline}[1]{\par{\small LEAN: #1}\par}
+\newcommand{\lean}[1]{\texttt{#1}}
+\newcommand{\sep}{; }
+\newcommand{\quoted}[1]{\par\texttt{quoted #1}\par}
+\newcommand{\leanquote}[1]{\texttt{#1}}
+\newcommand{\ConcDecls}{1}
+\newcommand{\statement}[2]{\par\noindent\fbox{\parbox{0.9\linewidth}{#2}}\par}
+\newcommand{\wt}[2]{w(#1,#2)}
+\title{Alpha: a weight with a fixed datum}
+\begin{document}
+\maketitle
+\textbf{Summary.} The weight $w$ of a datum $D$ at a place $\tau$ is bounded; this uses Input 1 of unit 2.
+
+The opening box. Appendix~A is the concordance of \ConcDecls{} declarations.
+
+\sect{The statement}{s:intro}
+\begin{theorem}\label{t:a}
+For admissible data $D$ and a place $\tau$, $\wt{D}{\tau}\ge0$; for another datum $D'$, $\wt{D'}{\tau}\ge0$ as well.
+\end{theorem}
+\leanline{\lean{A.w}}
+
+\sect{Notes on the formal text}{s:notes}
+\subhead{Names and arguments.} The arguments of the formal definition are listed as the census reads them.
+
+\subhead{A kept remark.} The formal statement also holds for $\tau$ at the real place.
+
+\subhead{How this note was written.} The dossier was read by the second reader. The mathematics is checked.
+
+\head{Appendix A. Concordance with the Lean artifact}
+\quoted{A.w}
+The concordance has one row.
+
+\head{Notation}
+$w(D,\tau)$: the weight of $D$ at $\tau$.
+\end{document}

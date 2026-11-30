@@ -1,0 +1,35 @@
+{
+ "schema": "readback/light-edition-rules/1",
+ "about": "The rules that only the light edition applies: the title page, sections of the summary to remove, the chapter openers, and the replacements of process language by standard words. A replacement is a regular expression over the TeX of the copy (. matches a newline); 'where' names what it is applied to: notes, summary, overview.",
+ "titlepage": {
+  "edit": [
+   {
+    "old": "\\end{titlepage}",
+    "new": "\\LightEditionNote\n\\end{titlepage}",
+    "why": "what this edition changes"
+   }
+  ]
+ },
+ "summary_remove": [
+  {
+   "start": "\\subsection*{How it was written}",
+   "until": "\\subsection*{"
+  }
+ ],
+ "chapter_openers": {
+  "find": "\\{(\\d+ declarations?)(?:,.*?proof lines)?\\}\\s*$",
+  "replace": "{\\1}"
+ },
+ "replace": [
+  {
+   "id": "the-census",
+   "find": "\\bthe census\\b",
+   "replace": "the list of declarations",
+   "where": [
+    "notes",
+    "summary",
+    "overview"
+   ]
+  }
+ ]
+}

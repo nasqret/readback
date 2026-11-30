@@ -1,0 +1,23 @@
+{
+ "schema": "readback/light-policy/1",
+ "about": "Decisions of the owner that are data, not code. macro_prefix: the prefix of the count macros of the reading edition (\\rbReadingNotes ...). written_in_full: forms of the letter table that are written in full whatever the table says (compared without white space; 'contains' matches a part of the form; 'lean' names the Lean declaration). terminology: the words of the owner's decisions of 28 Nov 2026.",
+ "macro_prefix": "rb",
+ "written_in_full": {
+  "why": "the weight of a datum with two arguments is written in full, like E(D)",
+  "forms": [
+   "w(#1,#2,#3)"
+  ],
+  "contains": [],
+  "lean": []
+ },
+ "terminology": {
+  "input_word": "Input",
+  "fact_word": "Fact",
+  "retitle_from": "Notes on the formal text",
+  "retitle_to": "Remarks on the formal proof",
+  "process_blocks": [
+   "How this note was written",
+   "Revision"
+  ]
+ }
+}

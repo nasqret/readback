@@ -1,0 +1,12 @@
+{
+ "schema": "readback/light-edits/1",
+ "about": "Edits that only the light edition applies: find/replace on the light copy of a note ('in': a slug, or summary, overview), after the rules of reading_light_text.py and light-rules.json. White space in 'find' matches any white space; 'count' is the number of places it must match (default 1). kind 'deleted': a sentence or clause that only tells who read, compared or checked what; kind 'rephrased': the mathematics kept, the process dropped.",
+ "edits": [
+  {
+   "in": "alpha",
+   "kind": "rephrased",
+   "find": "The formal statement also holds",
+   "replace": "The statement also holds"
+  }
+ ]
+}

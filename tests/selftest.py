@@ -119,6 +119,13 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("workspace records the installed Readback version",
            version == cfg["version"] and f"badge/version-{version}-" in (ROOT / "README.md").read_text(encoding="utf-8")
            and f'version: "{version}"' in (ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    _skill = ROOT / "skills" / "readback"
+    _want = [f"scripts/{n}" for n in ("book_build.py", "book_links.py", "reading_build.py", "reading_survey.py", "claims_overlay.py")]
+    _want += [f"scripts/{pk}/{f.name}" for pk in ("notation", "web") for f in (_skill / "scripts" / pk).glob("*.py")]
+    _want += [f"assets/{d}/{f.relative_to(_skill / 'assets' / d)}" for d in ("site", "book", "reading", "web") for f in (_skill / "assets" / d).rglob("*") if f.is_file()]
+    expect("init: tools/ gets every script, the notation and web packages (not the examples) and every asset folder of the skill, vendor/ included",
+           all((ws / "tools" / r.replace("scripts/", "", 1).replace("assets/", "", 1)).is_file() for r in _want) and len(_want) > 60
+           and not (ws / "tools" / "notation" / "examples").exists() and (ws / "tools" / "site" / "vendor").is_dir())
     c = json.loads((ws / "reading" / "census.json").read_text(encoding="utf-8"))
     t = c["totals"]
     expect("census: 7 modules, 16 declarations, cone of 5, no sorry", (t["modules"], t["declarations"], t["modules_in_cone"], t["sorry"]) == (7, 16, 5, 0))
@@ -169,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
     pages = {f.name: f.read_text(encoding="utf-8") for f in site.glob("*.html")}
     expect("site: no page asks another host for anything", not any(re.search(r'(?:src|href)="(?:https?:)?//', t) for t in pages.values()))
     proof = next(t for n, t in pages.items() if n.startswith("proof-3-"))
-    expect("site: a proof page shows its steps beside the numbered lines of the declaration", 'class="step"' in proof and 'data-lines="' in proof and 'class="ln" id="L' in proof)
+    expect("site: a proof page shows its steps beside the numbered lines of the declaration", 'role="treeitem"' in proof and 'data-lines="' in proof and 'id="L' in proof)
     expect("site: an unread unit is shown as not read yet, with its declarations", "not read yet" in pages["unit-1.html"] and 'class="decl"' in pages["unit-1.html"])
     other = Path(tmp) / "elsewhere"
     other.mkdir()
@@ -252,18 +259,20 @@ with tempfile.TemporaryDirectory() as tmp:
         expect("status: a definition cited by the note of another unit does not count as read", "| 0 of 3 |" in rows["1"] and "| 3 of 3 |" in rows["3"])
         run(ws, "book")
         expect("book: assembled", (ws / "book" / "book.pdf").exists())
-        counts = (ws / "book" / "counts.tex").read_text(encoding="utf-8")
+        counts = (ws / "book" / "generated" / "rb-counts.tex").read_text(encoding="utf-8")
         expect("book: the counts of the workspace are there as macros for the summary",
                "\\newcommand{\\rbNotes}{1}" in counts and "\\newcommand{\\rbUnits}{5}" in counts and "\\newcommand{\\rbStructuredProofs}{2}" in counts)
         run(ws, "site")
         made = json.loads((ws / "site" / "site.json").read_text(encoding="utf-8"))["counts"]
         reader = (ws / "site" / "note-gauss.html").read_text(encoding="utf-8")
-        expect("site: the note has a reader with a card for each of its 6 declarations", made["note_pages"] == 1 and reader.count('class="card"') == 6)
-        if shutil.which("pdftocairo") and shutil.which("pdfinfo") and shutil.which("pdftotext"):
+        expect("site: the note has a reader with a card for each of its 6 declarations", made["note_pages"] == 1 and reader.count('<article class="decl"') == 6)
+        if shutil.which("pdfinfo") and shutil.which("pdftotext"):
+            data = json.loads(re.search(r'<script type="application/json" id="note-data">(.*?)</script>', reader, re.S).group(1))
             n_pages = json.loads((ws / "notes" / "gauss" / "reader.json").read_text(encoding="utf-8"))["pages"]
             expect("site: the pages of the note stand beside the Lean text, every statement and every LEAN line marked on them",
                    made["pdf_pages"] == n_pages and made["statements_marked"] >= 1 and made["lean_lines_in_notes"] >= 1
-                   and made["lean_lines_marked"] == made["lean_lines_in_notes"] and reader.count('class="mark band"') == made["lean_lines_marked"])
+                   and made["lean_lines_marked"] == made["lean_lines_in_notes"] and len(data["lean"]) == made["lean_lines_marked"]
+                   and sum(1 for x in data["items"] if x["rg"]) == made["statements_marked"])
         else:
             print("SKIP marks on the pages of the note: poppler not found")
             skipped.append("the marks on a note's pages (no poppler)")
@@ -475,7 +484,7 @@ with tempfile.TemporaryDirectory() as tmp:               # the ledger check, the
     r = run(ws, "note", "ghost", "--new", "No such unit", "--unit", "99", expect=1)
     expect("note: a note for a unit that does not exist leaves nothing behind", not (ws / "notes" / "ghost").exists())
     run(ws, "site")
-    expect("site: it says when no licence came with the Lean sources", "No licence or notice file was found" in (ws / "site" / "index.html").read_text(encoding="utf-8"))
+    expect("site: it says when no licence came with the Lean sources", "No licence or notice file was found" in (ws / "site" / "about.html").read_text(encoding="utf-8"))
     # what does not pass the check is not shown, and nothing from a dossier reaches a page as markup
     pfile.write_text(kept.replace('"lines": [', '"lines": ["\\"><script>alert(1)</script>", ', 1), encoding="utf-8")
     run(ws, "check", "3", expect=1)

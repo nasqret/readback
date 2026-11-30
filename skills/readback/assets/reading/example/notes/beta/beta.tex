@@ -1,0 +1,33 @@
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\usepackage{amsmath,amsthm,xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{leancol}{HTML}{555555}\definecolor{inksoft}{HTML}{333333}
+\newtheorem{theorem}{Theorem}[section]
+\newcommand{\sect}[2]{\refstepcounter{section}\label{#2}\par\medskip\noindent\textbf{\thesection\ #1}\par}
+\newcommand{\head}[1]{\par\medskip\noindent\textbf{#1}\par}
+\newcommand{\subhead}[1]{\par\medskip\noindent\textbf{#1}\enspace}
+\newcommand{\leanline}[1]{\par{\small LEAN: #1}\par}
+\newcommand{\lean}[1]{\texttt{#1}}
+\newcommand{\quoted}[1]{\par\texttt{quoted #1}\par}
+\newcommand{\ConcDecls}{0}
+\newcommand{\statement}[2]{\par\noindent\fbox{\parbox{0.9\linewidth}{#2}}\par}
+\title{Beta: what alpha leaves}
+\begin{document}
+\maketitle
+\textbf{Summary.} Nothing is proved here that Input 1 of the note \emph{Alpha} does not give.
+
+Appendix~A is the concordance of \ConcDecls{} declarations.
+
+\sect{The statement}{s:intro}
+\begin{theorem}\label{t:b} Every unit is a unit. \end{theorem}
+
+\sect{Notes on the formal text}{s:notes}
+\subhead{Names and arguments.} Bookkeeping of the formal names.
+
+\head{Appendix A. Concordance with the Lean artifact}
+Nothing.
+
+\head{Notation}
+None.
+\end{document}

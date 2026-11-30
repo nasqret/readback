@@ -1,0 +1,34 @@
+# Changelog
+
+## 0.10.0 (2026-11-30)
+
+Four components ported from the large case (the grh-compact workspace) and wired into `rb.py`.
+
+**Added**
+- `rb.py book`: the book (handout) engine, `book_build.py` and `book_links.py`. Chapters and note order from
+  `readback.json` "book" (`book_outline.py`); front and back matter, hooks, links restored with `newpax` and checked
+  (pypdf), continuous page numbers, chapter PDFs. `references/book.md`.
+- `rb.py reading [--light]`, `--survey`, `--report`: the reading edition and the light edition
+  (`reading_build.py`, `reading_tex.py`, `reading_light*.py`, `reading_survey.py`, `assets/reading/`); the policy is
+  data. The light edition's bounded exception to the signature rule is in `references/reading.md`. The build refuses to
+  start with less than 2 GiB free (`READING_MIN_FREE_GIB`).
+- `rb.py notation extract|check|report|pointers|slices|letters|all`: the notation graph (`scripts/notation/`),
+  five invariants, forward pointers. `references/notation.md`.
+- `rb.py web build|import|figure|screenshot|readme|render|publish-template|config`: the project website
+  (`scripts/web/`, `assets/web/`, `examples/web-grh-compact.json`). Experimental. `references/web.md`.
+- `rb.py claims check|lint|polish`: the typeset overlay of the site's claims (`claims_overlay.py`,
+  `references/overlay.md`).
+- The browsable site: reading mode (PDF.js beside the structured proof or Lean), proof mode, KaTeX overlay, one page per
+  statement, vendored KaTeX and PDF.js (`site_pages.py`, `source_ranges.py`, `assets/site/`, `references/map.md`).
+- `rb.py mail send --payload` may be repeated.
+- Lessons in `references/traps.md`: Chrome over the DevTools protocol, shared regression copy, disk margins, watchers.
+
+**Changed**
+- `rb.py book` is now the new engine; the experimental assembly of 0.9 is removed. Its counts moved from
+  `book/counts.tex` to `book/generated/rb-counts.tex`; the macro names (`\rbNotes`, `\rbUnits`, ...) are kept. Without a
+  `"book"` section of `readback.json`, every unit that has notes is one chapter, and the summary is still
+  `book/summary.tex`.
+- `rb.py init` and `rb.py upgrade` copy every new script and package (`notation/*.py`, `web/*.py`, not the
+  examples) and every asset folder (`site` with `vendor/`, `book`, `reading`, `web`) into `tools/`.
+- `make selftest` runs every test in `tests/`.
+- `web/util.py` and `web publish-template` also work from a workspace's `tools/` (the web templates are copied into `tools/web/`).

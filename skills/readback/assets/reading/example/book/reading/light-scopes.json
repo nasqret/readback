@@ -1,0 +1,3 @@
+{
+ "_about": "Where a convention of the letter table is in force inside a note, when that is less than the whole note: {convention: {note: {\"from\": \"2.3\"} | {\"sections\": [4,5]} | {\"sections_range\": [1,7]} | {\"all\": true} | \"none\" | \"statement\"}}. A convention without an entry is in force in the whole of every note it names, unless its level is 'statement'."
+}

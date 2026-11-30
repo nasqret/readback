@@ -1,0 +1,41 @@
+% ---------------------------------------------------------------------------------------------
+%  The default design of the book (fonts, colours, hyperref). book_build.py copies this file to
+%  generated/book-design.tex. To use your own, put a preamble in the book's folder and name it in book.json
+%  ("preamble"): the macros of book-macros.tex (included notes, chapter openers, page numbers) stay.
+%  Every font is optional: the first one that is installed is used, Latin Modern otherwise.
+% ---------------------------------------------------------------------------------------------
+\ifdefined\pdfvariable\pdfvariable suppressoptionalinfo \numexpr 1+2+4+8\relax\fi
+\usepackage[a4paper,hmargin=30mm,top=24mm,bottom=27mm,footskip=12mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{NewCM10-Book.otf}{%
+  \setmainfont{NewCM10}[Extension=.otf,UprightFont=*-Book,ItalicFont=*-BookItalic,BoldFont=*-Bold,BoldItalicFont=*-BoldItalic]
+  \setsansfont{NewCMSans10}[Extension=.otf,UprightFont=*-Book,ItalicFont=*-BookOblique,BoldFont=*-Bold,BoldItalicFont=*-BoldOblique]}{%
+  \IfFontExistsTF{Libertinus Serif}{\setmainfont{Libertinus Serif}}{\setmainfont{Latin Modern Roman}}
+  \IfFontExistsTF{Inter}{\setsansfont{Inter}}{\setsansfont{Latin Modern Sans}}}
+\IfFontExistsTF{JetBrains Mono}{\setmonofont{JetBrains Mono}[Scale=MatchLowercase]}{\setmonofont{Latin Modern Mono}}
+\usepackage{amsmath}
+\usepackage[math-style=TeX]{unicode-math}
+\IfFontExistsTF{NewCMMath-Book.otf}{\setmathfont{NewCMMath-Book.otf}}{%
+  \IfFontExistsTF{STIX Two Math}{\setmathfont{STIX Two Math}}{\setmathfont{Latin Modern Math}}}
+\usepackage{xcolor}
+\usepackage{pdfpages}
+\usepackage{longtable,booktabs,array}
+\usepackage{enumitem}
+\usepackage{needspace}
+\usepackage[most]{tcolorbox}
+\usepackage[protrusion=true,expansion=true]{microtype}
+\usepackage[hidelinks,pdfusetitle,bookmarksnumbered]{hyperref}
+\usepackage{bookmark}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{muted}{HTML}{616E7C}
+\definecolor{accent}{HTML}{1C5D99}
+\definecolor{stnote}{HTML}{2E7D32}
+\definecolor{stproofs}{HTML}{1C5D99}
+\definecolor{stdossier}{HTML}{B26A00}
+\definecolor{stunread}{HTML}{9AA5B1}
+\definecolor{boxbg}{HTML}{F3F6FA}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\newcommand{\code}[1]{\texttt{#1}}

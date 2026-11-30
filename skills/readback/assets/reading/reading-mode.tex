@@ -1,0 +1,31 @@
+% ---------------------------------------------------------------------------------------------
+%  The reading mode of a note (hand-written). build_reading.py inputs this file into the reading copy of
+%  each note, right before \begin{document}, so that it overrides the note's own macros; the note's file and
+%  its normal build (python3 tools/rb.py note SLUG) are not touched. The rest of the reading edition is made
+%  by the copy itself: the concordance (Appendix A, with the quoted Lean statements) is cut out, the remarks
+%  listed in rules.json are left out of the notes on the formal text, and the sentence of the opening box that
+%  pointed to Appendix A says where the apparatus is.
+% ---------------------------------------------------------------------------------------------
+\makeatletter
+% The formal apparatus prints nothing: the LEAN line under a statement, a Lean name with its link into the
+% source, a quoted Lean statement, the rows of the concordance.
+\def\leanline#1{}%
+\def\lean#1{}%
+\def\leanquote#1{}%
+\def\quoted#1{}%
+\def\ConcordanceRows{}%
+% A second guard: no hyperlink leaves the document (the copy has no \href left; the lint of the build says so).
+\def\href#1#2{#2}%
+% A remark of the notes on the formal text that this edition leaves out keeps its number: the next remark of
+% the list is numbered as in the full edition.
+\newcommand{\readingskipitem}{\stepcounter{enum\romannumeral\@enumdepth}}
+% At the head of the notes on the formal text, when remarks were left out (#1 = 1 if numbered ones were).
+\newcommand{\readingdropnote}[1]{\par{\itshape In this reading edition the remarks of this section that concern
+  only the bookkeeping of the Lean text (lists of arguments, signatures, statements and names as a program reads
+  them from the source, letters of the formal text) are left out; they are in the full edition of this
+  note.\ifnum#1>0\relax\ Numbered remarks keep their numbers.\fi}\par}
+% The sentence of the opening box that pointed to Appendix A (#1: "declaration" or "declarations").
+\newcommand{\ReadingBoxSentence}[1]{this reading edition leaves out the names of the Lean declarations under
+  the statements and the concordance of \ConcDecls{} #1 with the Lean text, both of which are in the full edition
+  of this note.}
+\makeatother

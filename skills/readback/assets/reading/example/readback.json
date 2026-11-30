@@ -1,0 +1,14 @@
+{
+  "schema": "readback/workspace/1",
+  "version": "0.9.0",
+  "name": "tiny-reading",
+  "artifact": {"path": "none", "root_module": "Main", "commit": "0123456789abcdef0123456789abcdef01234567"},
+  "book": {
+    "title": "A tiny book, read back",
+    "chapters": [
+      {"numeral": "I", "title": "Alpha", "units": ["1"]},
+      {"numeral": "II", "title": "Beta", "units": ["2"]}
+    ],
+    "note_order": {}
+  }
+}

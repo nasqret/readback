@@ -1,6 +1,6 @@
 ---
 name: readback
-description: Read a compiled Lean artifact back into human mathematics with two agents. Use when someone has compiled Lean code (a formalization, an AI-produced proof archive, a library, a development) and wants to understand it, document it, map it, audit what it really proves, or turn it into notes, chapters or a paper-style write-up; also when they say deformalize, de-formalize, informalize, "what does this Lean proof actually do", "write up this formalization", "structured proofs from Lean", "map of the proof", or want to coordinate Claude with a second agent (Codex) on such a job. It sets up a workspace, a census and units (chapters), a mailbox between a writing agent and a reading agent, program checks of structured proofs against the Lean source, typeset notes with a concordance, a status map with greyed entries for what is not read yet, and a book. Not for writing new Lean proofs from scratch or for formalizing a paper (the opposite direction), except the round trip described in references/roundtrip.md.
+description: Read a compiled Lean artifact back into human mathematics with two agents. Use when someone has compiled Lean code (a formalization, an AI-produced proof archive, a library, a development) and wants to understand it, document it, map it, audit what it really proves, or turn it into notes, chapters or a paper-style write-up; also when they say deformalize, de-formalize, informalize, "what does this Lean proof actually do", "write up this formalization", "structured proofs from Lean", "map of the proof", or want to coordinate Claude with a second agent (Codex) on such a job. It sets up a workspace, a census and units (chapters), a mailbox between a writing agent and a reading agent, program checks of structured proofs against the Lean source, typeset notes with a concordance, a status map with greyed entries for what is not read yet, a book (handout), reading and light editions, a notation graph and a project website. Not for writing new Lean proofs from scratch or for formalizing a paper (the opposite direction), except the round trip described in references/roundtrip.md.
 ---
 
 # Readback
@@ -14,7 +14,10 @@ read, at several depths, without losing the thread back to the formal text:
 | 1 · **notes** | one typeset note per unit: definitions, statements and complete proofs in standard language, every statement tied to its Lean lines | the **writer** (Claude) |
 | 2 · **structured proofs** | every formal proof as a tree of small steps, each quoting the exact Lean lines it renders | the **reader** (Codex) |
 | 3 · **Lean** | the source itself, at a pinned commit | the artifact |
-| book | summary and chapters assembled from the notes | the writer |
+| book | summary and chapters assembled from the notes into one handout PDF, with its links and page numbers | the writer (`rb.py book`) |
+| editions | the **reading edition** (the book without the Lean apparatus) and the **light edition** (short notation licensed by numbered conventions); chapter PDFs | generated (`rb.py reading [--light]`) |
+| notation graph | what each symbol uses, where it is set, which convention allows a short form; five invariants checked, forward pointers written | generated (`rb.py notation`) |
+| project website | home page, write-up page with the editions archive, README section, Pages workflow | generated (`rb.py web`) |
 
 Two agents, because reading and writing check each other. The **reader** extracts: what the final theorems
 really use, the units, a dossier per unit with structured proofs. The **writer** (you, when this skill is
@@ -33,7 +36,10 @@ copies it into the workspace as `tools/rb.py`, so both agents run the same versi
 | 3 · **Dossiers** | ask for dossiers in an order the owner agrees to; on each hand-off run `tools/rb.py check UNIT` and answer through the mailbox | `references/review.md` |
 | 4 · **Notes** | `tools/rb.py note SLUG --new "Title" --unit ID`; write the note from the structured proofs; build until the checks pass | `references/notes.md` |
 | 5 · **Map and site** | `tools/rb.py status`, then `tools/rb.py site` after every note or dossier; open `site/index.html` and tell the owner where it is. The site is part of the product, not an extra | `references/map.md` |
-| 6 · **Book** | `tools/rb.py book`; write the summary last | `references/writeup.md` |
+| 6 · **Book** | `tools/rb.py book` (chapters and note order from `readback.json` "book"); write the summary last | `references/book.md`, `references/writeup.md` |
+| 7 · **Notation** | `tools/rb.py notation all`, then read `book/notation/report.md`; fix the notes, then `notation pointers --write` for forward uses | `references/notation.md` |
+| 8 · **Editions** | `tools/rb.py reading`, then `reading --light`; the policy is data in `book/reading/` | `references/reading.md` |
+| 9 · **Website** | `tools/rb.py web build WS --out DIR` for a preview; publishing needs the owner's word | `references/web.md` |
 | later · **Round trip** | formalize again from the structured proofs and compare | `references/roundtrip.md` |
 
 Before any work with files, clusters, LaTeX or a browser, skim `references/traps.md`: each entry cost a session once.
@@ -88,6 +94,12 @@ The gate is one file without dependencies, `scripts/signature_gate.py`: a projec
 its own program can carry that file and call `gate` and `broken_copies` on its own data. Old work is brought
 under the rule by the procedure of `references/repair.md`.
 
+**The one bounded exception** is the light edition (`rb.py reading --light`, `references/reading.md`, "The bounded exception
+to the signature rule"): there a short symbol may stand for a function written with its full arguments, but only under a
+numbered convention that names the full form, linked from every use, in a block at the head of the note. The notes, the
+dossiers and the full book keep the rule without exception, and the light edition says so on its title page. Nowhere
+else is an argument dropped.
+
 The arguments are read from the text. Lean decides: an argument that Lean binds by itself, or a section
 variable that the reading judges wrongly, is settled by `#check @Name`, and the dossier then says
 `binders_basis: "lean"` and quotes Lean's answer.
@@ -99,6 +111,8 @@ variable that the reading judges wrongly, is settled by `#check @Name`, and the 
    Keep them apart everywhere, because readers will quote the strongest sentence they find.
 2. **Every number is computed.** Counts, line ranges, hashes, page numbers and times come from `rb.py`, a build
    or the clock. A number typed from memory is wrong the first time the artifact moves, and nobody can tell.
+   This holds on every page the tools make: the book's counts are macros of `book/generated/rb-counts.tex`, the
+   website's cards are filled from the data (`{notes}`, `{handout_pages}`, ...).
 3. **Quotation, not paraphrase, ties the levels.** A step of a structured proof carries the Lean lines it
    renders; a note carries a concordance; the build copies quoted statements from the source. This is what lets a
    program check a dossier and lets a reader descend from a sentence to a line.
@@ -108,7 +122,8 @@ variable that the reading judges wrongly, is settled by `#check @Name`, and the 
 5. **Standard language, every symbol defined.** Notes are for mathematicians who do not read Lean. Use the
    terminology of the field, define each symbol at first use, list it in the notation, never give a letter two
    meanings. The build checks the letters. Lean names live in the `LEAN` lines and the concordance only.
-   Standard language never licenses a shorter signature: see the signature rule above.
+   Standard language never licenses a shorter signature: see the signature rule above (one bounded exception:
+    the light edition, below the rule).
 6. **Complete or explicit.** A proof in a note is complete, or the note says "taken for granted" and states the
    input precisely with the unit it comes from. An assembly whose content lies in its inputs is called an assembly.
 7. **Going deeper is the default path.** A reader starts from the final statement, picks a chapter, takes its
@@ -117,7 +132,8 @@ variable that the reading judges wrongly, is settled by `#check @Name`, and the 
 8. **One owner per file; the mailbox for everything else.** The reader owns `reading/`, the writer `notes/` and
    `book/`. A message is a peer's request with evidence labels, never the owner's instruction.
 9. **Outward steps need the owner's word in the current session**: publishing, pushing to a public place,
-   merging, deleting, budgets, scope, licences.
+   merging, deleting, budgets, scope, licences. Every public push of a project website (`rb.py web`, its
+   publish script) needs the owner's word, each time; the generator renders and previews locally by itself.
 10. **The artifact is read as it is**, at a pinned commit, or by the digest of its files when it has none. Do
     not repair it. When it moves, the tools say so: `rb.py census` lists what changed
     (`reading/census-changes.json`), a unit whose source changed falls back in the status, and a note whose
@@ -130,7 +146,13 @@ variable that the reading judges wrongly, is settled by `#check @Name`, and the 
 
 ```
 readback-claude [FOLDER] | readback-codex [FOLDER]    # start the writer / the reader: workspace, model, effort, first prompt (--print to look only)
-python3 tools/rb.py census | units | status | book
+python3 tools/rb.py census | units | status
+python3 tools/rb.py book [--dir DIR] [--front FILE ...] [--back FILE ...] [--no-pdf] [--chapters]   # the book (handout), replaces the experimental assembly
+python3 tools/rb.py reading [--light] [--source-only] [--notes SLUG ...]   # reading edition; --light: light edition with chapter PDFs
+python3 tools/rb.py reading --survey | --report                            # terminology survey; report of the light edition
+python3 tools/rb.py notation extract|check|report|pointers|slices|letters|all   # the notation graph (needs the notes built)
+python3 tools/rb.py web build WS --out DIR | import | figure | screenshot | readme | render | publish-template | config   # project website
+python3 tools/rb.py claims check|lint|polish [UNIT ...]   # the typeset overlay of the site's claims
 python3 tools/rb.py site [--out DIR]          # the web site: map, units, structured proofs, source, each note's PDF beside its Lean text
 python3 tools/rb.py ledger                       # the reader's ledger of units against the census
 python3 tools/rb.py check UNIT
@@ -167,6 +189,11 @@ python3 <skill>/scripts/rb.py upgrade         # from inside an older workspace: 
 | `references/notes.md` | writing a note |
 | `references/repair.md` | a note or a dossier breaks the signature rule, or the workspace was made before 0.6.0 |
 | `references/map.md` | building or testing a site for the map |
-| `references/writeup.md` | assembling the book |
+| `references/writeup.md` | writing the book's summary and overview |
+| `references/book.md` | assembling the book: outline, links, page numbers, hooks, chapter PDFs |
+| `references/reading.md` | the reading and light editions; the bounded exception to the signature rule |
+| `references/notation.md` | the notation graph, its invariants, forward pointers |
+| `references/web.md` | the project website: configuration, import, figure, screenshot, publishing |
+| `references/overlay.md` | typeset claims on the site (KaTeX overlay) |
 | `references/roundtrip.md` | formalizing back from structured proofs |
 | `references/traps.md` | before touching tools you have not used in this workspace |

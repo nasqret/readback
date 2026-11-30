@@ -82,6 +82,25 @@ Each entry cost a session once.
 - Files of a site can be checked without cloning: list the tree of the commit through the host's API, fetch
   the served files, compare Git blob hashes.
 
+**Browsers, builds and disk (lessons of the ports of 0.10.0)**
+- Headless Chrome's `--screenshot` leaves PDF.js canvases blank: the page is photographed before the canvas is
+  painted, whatever `--virtual-time-budget` says. Drive Chrome over the DevTools protocol instead (open the page,
+  wait until the page reports itself ready, then `Page.captureScreenshot`): `assets/web/cdp-shot.mjs` does this, and
+  `rb.py web screenshot` uses it (Chrome or Chromium, node 22 or later).
+- Several agents that port or build at once share one regression copy of the reference workspace and write
+  their outputs apart (`--out` to a folder of their own, never into the shared copy's `site/`, `book/` or `build/`).
+  Two builds in one folder overwrite each other's `.aux` and `.pdf` files, and the comparison with the reference then
+  fails for a reason that has nothing to do with the code. Never regress on the real workspace: copy it with `rsync`
+  without `.git`, `exchange`, `site` and the build folders.
+- Disk-space margins: the reading and light editions refuse to start with less than 2 GiB free
+  (`READING_MIN_FREE_GIB` lowers it, `--source-only` needs no margin); a LaTeX run on a full volume fails with
+  half-written PDFs. Check `df -h` before a build, delete the outputs of a regression when it is compared, and never
+  vendor large libraries. A command that does not start at all is a full volume.
+- A background watcher loop (`while …; do sleep …`) can miss messages: a message that arrives while nothing waits is
+  announced by nobody. Arm `rb.py mail --as NAME watch 20` with the client's background mode (one background process
+  that reports lines, not a foreground loop), and give it a numbered threshold (the count of messages already
+  seen, so that the next one is announced); arm it again at once after it fires.
+
 **Publishing**
 - `rb.py leakscan PATH --patterns FILE`: the file has one regular expression per line, `#` starts a comment.
   Keep it outside anything that is published or committed with the work (the strings in it are the secret). The
