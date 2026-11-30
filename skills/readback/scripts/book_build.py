@@ -134,8 +134,22 @@ def eligible_notes(ws: Path, strict: bool) -> tuple[dict, dict]:
 
 
 def pdf_pages(pdf: Path) -> int:
-    info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout
-    return int(next((l.split()[1] for l in info.splitlines() if l.startswith("Pages:")), 0))
+    """The number of pages of a PDF: pdfinfo (poppler) when it is installed, else pypdf when it is, else a count of the
+    page objects in the file (enough for the PDFs that LuaLaTeX writes). Poppler and pypdf stay optional."""
+    if shutil.which("pdfinfo"):
+        info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout
+        n = next((l.split()[1] for l in info.splitlines() if l.startswith("Pages:")), None)
+        if n is not None:
+            return int(n)
+    try:
+        import pypdf                                        # optional
+        return len(pypdf.PdfReader(str(pdf)).pages)
+    except Exception:
+        pass
+    try:
+        return len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf.read_bytes()))
+    except OSError:
+        return 0
 
 
 # ------------------------------------------------------------------------------------------------ the pieces

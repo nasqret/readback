@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 (2026-11-30)
+
+**Fixed** (found by the public self-test, which runs Python 3.10 without poppler or LaTeX)
+- `rb.py book`: counting the pages of a note PDF no longer needs poppler; it uses `pdfinfo` when present, else pypdf,
+  else a count of the page objects.
+- `rb.py web`: edition dates with a final `Z` are read on Python 3.10 as well.
+
 ## 0.10.0 (2026-11-30)
 
 Four components ported from the large case (the grh-compact workspace) and wired into `rb.py`.

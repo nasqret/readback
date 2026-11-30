@@ -40,7 +40,7 @@ def blob_digest(clone: Path, commit: str, path: str):
 
 
 def utc_minute(stamp: str) -> str:
-    return datetime.datetime.fromisoformat(stamp).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
 def published(clone: Path, repository: str | None, prefix: str = "feat(writeup): edition") -> list:
