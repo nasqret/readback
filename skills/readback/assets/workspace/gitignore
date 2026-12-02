@@ -4,6 +4,6 @@ __pycache__/
 *.aux
 *.fls
 *.fdb_latexmk
-site/
+/site/
 exchange/.watching-*
 exchange/.seen-*

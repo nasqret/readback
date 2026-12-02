@@ -57,6 +57,8 @@ HERE = Path(__file__).resolve().parent
 # the site's own files: assets/site/ of the skill, tools/site/ of a workspace
 ASSETS = next((d for d in (HERE.parent / "assets" / "site", HERE / "site") if d.is_dir()), HERE / "site")
 DEFAULT_OVERLAY = "book/site/claims-tex"
+# the proof in layers (layers.py) is built into <site>/layers when its page is installed beside these tools
+LAYERS = next((d for d in (HERE.parent / "assets" / "layers", HERE / "layers") if (d / "layers.js").is_file()), None)
 esc = html.escape
 
 
@@ -508,6 +510,8 @@ def check_links(root: Path) -> dict:
         path = path.partition("?")[0]
         target = (f.parent / path).resolve() if path else f
         if path and not target.exists():
+            if LAYERS and target == root / "layers" / "index.html":
+                continue                                  # written after the site by layers.py, which checks its own links
             bad.append(f"{f.relative_to(root)} -> {u}: no such file")
         elif frag and not frag.startswith("at=") and target.suffix == ".html" and frag not in ids.get(target, set()):
             bad.append(f"{f.relative_to(root)} -> {u}: no such anchor")
@@ -628,7 +632,7 @@ class Site:
             + '<link rel="stylesheet" href="assets/site.css">' \
             + ('<link rel="stylesheet" href="assets/vendor/katex/katex.min.css"><script defer src="assets/vendor/katex/katex.min.js"></script>' if k else "")
         nav = "".join(f'<a href="{h}"' + (' aria-current="page"' if path == h else "") + f">{t}</a>"
-                      for t, h in (("Chapters", "index.html"), ("Structured proofs", "proofs.html"), ("Lean source", "source.html"), ("About", "about.html")))
+                      for t, h in ((("The proof in layers", "layers/index.html"),) if LAYERS else ()) + (("Chapters", "index.html"), ("Structured proofs", "proofs.html"), ("Lean source", "source.html"), ("About", "about.html")))
         doc = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(title)} · {esc(self.meta['name'])}</title>{head}<script defer src="assets/site.js"></script></head>
@@ -1046,7 +1050,11 @@ class Site:
                 f'{many(npr, "structured proof")}, each step beside the Lean lines it renders.</p></div>'
                 f'<p class="facts">{t["modules"]:,} modules · {t["lines"]:,} lines · {t["declarations"]:,} declarations · <code>sorry</code> in the source: {t["sorry"]} · '
                 f'<code>axiom</code> declarations in the source: {len(t["axioms"])}</p></header>'
-                '<section class="ways" aria-label="How to read"><div><h3>Reading mode</h3><p>A note on the left, page by page; choose a statement on the page '
+                '<section class="ways" aria-label="How to read">'
+                + ('<div><h3><a href="layers/index.html">The proof in layers</a></h3><p>Start at the final theorem and go down through what its proof quotes, '
+                   'one layer at a time, as deep as you like: definitions on hover, the Lean text and the literature at hand, your own notes beside '
+                   'each result.</p></div>' if LAYERS else '')
+                + '<div><h3>Reading mode</h3><p>A note on the left, page by page; choose a statement on the page '
                 'to see its structured proof and its Lean text beside it.</p></div><div><h3>Proof mode</h3><p>The steps of a proof as a tree, each beside the Lean lines '
                 'it renders. Keys: ↑ ↓ to move, ← → to fold.</p></div><div><h3>The Lean source</h3><p>Every file of the artifact, every line with its own address.</p></div></section>'
                 f'<section id="chapters"><h2>The argument, in {many(len(self.chapters), "chapter")}</h2><ol class="chapters">{"".join(chs)}</ol></section>'

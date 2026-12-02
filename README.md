@@ -6,7 +6,7 @@
 Every sentence is tied to the Lean lines it renders, and a program checks every tie.**
 
 [![self-test](https://github.com/nasqret/readback/actions/workflows/selftest.yml/badge.svg)](https://github.com/nasqret/readback/actions/workflows/selftest.yml)
-![version](https://img.shields.io/badge/version-0.10.1-3730a3)
+![version](https://img.shields.io/badge/version-0.11.0-3730a3)
 ![status](https://img.shields.io/badge/status-early%20release-b45309)
 [![licence](https://img.shields.io/badge/licence-0BSD-047857)](LICENSE)
 ![python](https://img.shields.io/badge/python-3.9%2B%20·%20standard%20library-3776ab)
@@ -34,7 +34,7 @@ declaration.
 | | Readback |
 |---|---|
 | **You give** | a Lean 4 project that compiles, and the name of its root module |
-| **You get** | a map of units (chapters) · structured proofs · typeset notes with a concordance · a browsable reading site (a note beside its structured proof or Lean) · the book (a handout PDF with working links, continuous page numbers, chapter PDFs) · the reading edition and the light edition (mathematics without the Lean apparatus; short notation only under numbered conventions) · a notation graph with five checked invariants and forward pointers · a project website with its Pages workflow · a record of every exchange |
+| **You get** | a map of units (chapters) · structured proofs · typeset notes with a concordance · a browsable reading site (a note beside its structured proof or Lean) · the proof in layers (from the root theorem down through what each proof quotes, definitions on hover, the reader's own notes) · the book (a handout PDF with working links, continuous page numbers, chapter PDFs) · the reading edition and the light edition (mathematics without the Lean apparatus; short notation only under numbered conventions) · a notation graph with five checked invariants and forward pointers · a project website with its Pages workflow · a record of every exchange |
 | **Agents** | a **reader** in Codex and a **writer** in Claude Code, talking through a mailbox in the workspace |
 | **Checked by program** | quotations byte for byte · coverage of every proof · size of every leaf step · types of intermediate facts · scope of references · notation · the signature rule |
 | **Runs on** | Python 3.9+ with the standard library; LuaLaTeX and `latexmk` for notes; poppler for page images; the artifact's own Lean toolchain only for `--lean-ranges` |
@@ -204,6 +204,7 @@ budgets stay with you.
 | status and map with greyed entries | ✅ self-tested |
 | census of declarations, `sorry` and `axiom` | ✅ reads the text, not Lean's parser; `sorry` and `axiom` counts are lower bounds |
 | reading site (`rb.py site`) | ✅ self-tested; checked by eye in Chrome on a wide window |
+| the proof in layers (`rb.py layers`, built with the site) | ✅ self-tested; on the large case: 17 layers, 67,259 formulas typeset, none failing |
 | the book (`rb.py book`): chapters from `readback.json`, links restored and checked, page numbers, chapter PDFs | ✅ self-tested; regression: the 1,374-page handout of the large case rebuilt with the same pages, labels and links; the summary is hand-written |
 | reading and light editions (`rb.py reading [--light]`) | ✅ self-tested on a two-note example; regression on the large case |
 | notation graph (`rb.py notation`) | ✅ self-tested; regression: counts and 19 pointer files identical |
@@ -237,7 +238,7 @@ examples/tiny-lean/         a small Lean artifact
 examples/tiny-sample/       what Readback makes of one unit of it
 tests/selftest.py           the chain end to end, and every rule the tools enforce
 tests/test_validation.py    the dossier check in detail; with READBACK_TEST_LEAN=1 also against Lean
-tests/test_*.py             the book, the editions, the notation graph, the site, the website (`make selftest` runs them all)
+tests/test_*.py             the book, the editions, the notation graph, the site, the proof in layers, the website (`make selftest` runs them all)
 INSTALL.md                  installation, models and effort, the first test with two agents
 ```
 

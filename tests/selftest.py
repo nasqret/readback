@@ -120,9 +120,9 @@ with tempfile.TemporaryDirectory() as tmp:
            version == cfg["version"] and f"badge/version-{version}-" in (ROOT / "README.md").read_text(encoding="utf-8")
            and f'version: "{version}"' in (ROOT / "CITATION.cff").read_text(encoding="utf-8"))
     _skill = ROOT / "skills" / "readback"
-    _want = [f"scripts/{n}" for n in ("book_build.py", "book_links.py", "reading_build.py", "reading_survey.py", "claims_overlay.py")]
+    _want = [f"scripts/{n}" for n in ("book_build.py", "book_links.py", "reading_build.py", "reading_survey.py", "claims_overlay.py", "layers.py")]
     _want += [f"scripts/{pk}/{f.name}" for pk in ("notation", "web") for f in (_skill / "scripts" / pk).glob("*.py")]
-    _want += [f"assets/{d}/{f.relative_to(_skill / 'assets' / d)}" for d in ("site", "book", "reading", "web") for f in (_skill / "assets" / d).rglob("*") if f.is_file()]
+    _want += [f"assets/{d}/{f.relative_to(_skill / 'assets' / d)}" for d in ("site", "book", "reading", "web", "layers") for f in (_skill / "assets" / d).rglob("*") if f.is_file()]
     expect("init: tools/ gets every script, the notation and web packages (not the examples) and every asset folder of the skill, vendor/ included",
            all((ws / "tools" / r.replace("scripts/", "", 1).replace("assets/", "", 1)).is_file() for r in _want) and len(_want) > 60
            and not (ws / "tools" / "notation" / "examples").exists() and (ws / "tools" / "site" / "vendor").is_dir())
@@ -266,6 +266,9 @@ with tempfile.TemporaryDirectory() as tmp:
         made = json.loads((ws / "site" / "site.json").read_text(encoding="utf-8"))["counts"]
         reader = (ws / "site" / "note-gauss.html").read_text(encoding="utf-8")
         expect("site: the note has a reader with a card for each of its 6 declarations", made["note_pages"] == 1 and reader.count('<article class="decl"') == 6)
+        graph = json.loads((ws / "site" / "layers" / "data" / "graph.json").read_text(encoding="utf-8"))
+        expect("site: the proof in layers starts at Theorem A of the note and goes down through what its proof quotes",
+               graph["nodes"][graph["root"]]["id"] == "gauss/t:A" and graph["counts"][0] == 1 and len(graph["counts"]) >= 2)
         if shutil.which("pdfinfo") and shutil.which("pdftotext"):
             data = json.loads(re.search(r'<script type="application/json" id="note-data">(.*?)</script>', reader, re.S).group(1))
             n_pages = json.loads((ws / "notes" / "gauss" / "reader.json").read_text(encoding="utf-8"))["pages"]
@@ -284,13 +287,14 @@ with tempfile.TemporaryDirectory() as tmp:               # an older workspace ta
     ws = Path(tmp) / "ws"
     subprocess.run([sys.executable, str(RB), "init", str(ws), "--artifact", str(ROOT / "examples" / "tiny-lean"), "--root", "Tiny.Main"], capture_output=True, text=True)
     (ws / "tools" / "site_pages.py").unlink()
-    (ws / ".gitignore").write_text("build/\n", encoding="utf-8")
+    (ws / ".gitignore").write_text("build/\nsite/\n", encoding="utf-8")                 # the line of the template before 0.11.0
     (ws / "tools" / "rb.py").write_text("# an older tool\n", encoding="utf-8")
     r = subprocess.run([sys.executable, str(RB), "upgrade"], cwd=ws, capture_output=True, text=True)
     expect("upgrade: the workspace gets the tools of this skill and says which files changed",
            r.returncode == 0 and "tools/rb.py" in r.stdout and "tools/site_pages.py" in r.stdout
            and (ws / "tools" / "rb.py").read_bytes() == RB.read_bytes()
-           and "site/" in (ws / ".gitignore").read_text(encoding="utf-8").split("\n"))
+           and "/site/" in (ws / ".gitignore").read_text(encoding="utf-8").split("\n")
+           and "site/" not in (ws / ".gitignore").read_text(encoding="utf-8").split("\n"))   # it hid tools/site/ too
     r = subprocess.run([sys.executable, str(ws / "tools" / "rb.py"), "upgrade"], cwd=ws, capture_output=True, text=True)
     expect("upgrade: the workspace's own copy refuses to upgrade from itself", r.returncode != 0 and "installed skill" in r.stderr)
 

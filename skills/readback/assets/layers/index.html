@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The proof in layers</title>
+<meta name="description" content="Read the proof from its final theorem down: every result a proof quotes opens beside it, one layer deeper.">
+<link rel="stylesheet" href="../assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="layers.css">
+<script defer src="../assets/vendor/katex/katex.min.js"></script>
+<script defer src="layers.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../index.html" title="The reading site"><b>The proof in layers</b><span id="sub"></span></a>
+  <div class="tools">
+    <span class="stamp" id="stamp"></span>
+    <button class="tb" id="findbtn" type="button" title="Find a result (/)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="lbl">Find</span> <kbd>/</kbd></button>
+    <button class="tb" id="mapbtn" type="button" title="The map of all layers (M)"><svg viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="8" cy="3" r="1.6"/><circle cx="13" cy="3" r="1.6"/><circle cx="5" cy="8" r="1.6"/><circle cx="11" cy="8" r="1.6"/><circle cx="8" cy="13" r="1.6"/></g></svg><span class="lbl">Map</span> <span class="n" id="progress"></span></button>
+    <button class="tb" id="notesbtn" type="button" title="Your notes and digested results"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h7l2 2v9h-9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="lbl">My notes</span> <span class="n" id="notecount"></span></button>
+    <button class="tb" id="helpbtn" type="button" title="How to read this (?)" aria-label="How to read this">?</button>
+  </div>
+</header>
+<main id="stage">
+  <nav id="gauge" aria-label="Layers of the proof"></nav>
+  <div id="panes" role="region" aria-label="The open results" tabindex="-1"></div>
+</main>
+<noscript><p style="padding:2rem;font-family:sans-serif">This page needs JavaScript. The same mathematics is in the notes of the reading site.</p></noscript>
+</body>
+</html>

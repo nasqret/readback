@@ -35,7 +35,7 @@ copies it into the workspace as `tools/rb.py`, so both agents run the same versi
 | 2 · **Units** | ask the reader for the ledger of units; run `tools/rb.py ledger` on it, then read the titles and the cuts yourself | `references/pipeline.md`, `references/contracts.md` |
 | 3 · **Dossiers** | ask for dossiers in an order the owner agrees to; on each hand-off run `tools/rb.py check UNIT` and answer through the mailbox | `references/review.md` |
 | 4 · **Notes** | `tools/rb.py note SLUG --new "Title" --unit ID`; write the note from the structured proofs; build until the checks pass | `references/notes.md` |
-| 5 · **Map and site** | `tools/rb.py status`, then `tools/rb.py site` after every note or dossier; open `site/index.html` and tell the owner where it is. The site is part of the product, not an extra | `references/map.md` |
+| 5 · **Map and site** | `tools/rb.py status`, then `tools/rb.py site` after every note or dossier; open `site/index.html` and tell the owner where it is. The site is part of the product, not an extra. It includes the proof in layers (`site/layers/`): the way down from the root through what each proof quotes | `references/map.md` |
 | 6 · **Book** | `tools/rb.py book` (chapters and note order from `readback.json` "book"); write the summary last | `references/book.md`, `references/writeup.md` |
 | 7 · **Notation** | `tools/rb.py notation all`, then read `book/notation/report.md`; fix the notes, then `notation pointers --write` for forward uses | `references/notation.md` |
 | 8 · **Editions** | `tools/rb.py reading`, then `reading --light`; the policy is data in `book/reading/` | `references/reading.md` |
@@ -154,6 +154,7 @@ python3 tools/rb.py notation extract|check|report|pointers|slices|letters|all   
 python3 tools/rb.py web build WS --out DIR | import | figure | screenshot | readme | render | publish-template | config   # project website
 python3 tools/rb.py claims check|lint|polish [UNIT ...]   # the typeset overlay of the site's claims
 python3 tools/rb.py site [--out DIR]          # the web site: map, units, structured proofs, source, each note's PDF beside its Lean text
+python3 tools/rb.py layers [--no-check]       # the proof in layers alone (site/layers/); `site` builds it too
 python3 tools/rb.py ledger                       # the reader's ledger of units against the census
 python3 tools/rb.py check UNIT
 python3 tools/rb.py signature UNIT | NAME         # the arguments of declarations, as the text gives them

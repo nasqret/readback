@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.0 (2026-12-02)
+
+**Added**
+- The proof in layers (`scripts/layers.py`, `assets/layers/`, `rb.py layers`, built by `rb.py site` into `site/layers/`):
+  start at the root theorem and go down through what each proof quotes, one layer at a time. Stacked panes, a depth
+  gauge, hover cards for references, symbols (definitions), equations and citations, a map of all layers coloured by
+  field of mathematics, search, the structured proof and the Lean text of each statement, the library at the bottom with
+  its literature, and the reader's own marks and notes (kept in the browser, exported as Markdown or JSON). Every formula
+  is checked with KaTeX. `references/map.md`, "The proof in layers".
+- The reading site links to it from its navigation and front page.
+
+**Fixed**
+- The workspace's `.gitignore` template said `site/`, which also ignored `tools/site/`; it says `/site/`, and `rb.py
+  upgrade` rewrites the old line.
+
 ## 0.10.1 (2026-11-30)
 
 **Fixed** (found by the public self-test, which runs Python 3.10 without poppler or LaTeX)

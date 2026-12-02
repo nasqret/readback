@@ -48,7 +48,7 @@ from proof_steps import validate_proof
 from source_ranges import (SourceFile, checked_ranges, delimiter, digest, module_path, parsed_ranges,
                            quotation_bounds, read_statement_index, statement_bounds, tokens, whole_quote)
 
-VERSION = "0.10.1"
+VERSION = "0.11.0"
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
 
@@ -136,9 +136,9 @@ def git_pin(art: Path) -> tuple:
 
 TOOLS = ("rb.py", "source_ranges.py", "proof_steps.py", "signature.py", "signature_gate.py", "SourceRanges.lean", "site_pages.py",
          "book_outline.py", "claims_overlay.py", "book_build.py", "book_links.py", "reading_build.py", "reading_tex.py",
-         "reading_light.py", "reading_light_text.py", "reading_light_report.py", "reading_survey.py")
+         "reading_light.py", "reading_light_text.py", "reading_light_report.py", "reading_survey.py", "layers.py")
 PACKAGES = ("notation", "web")                         # folders of scripts that go to tools/ whole (*.py only; examples stay in the skill)
-ASSET_DIRS = ("note", "site", "repair", "book", "reading", "web")   # folders of assets that go to tools/ whole (site holds vendor/)
+ASSET_DIRS = ("note", "site", "repair", "book", "reading", "web", "layers")   # folders of assets that go to tools/ whole (site holds vendor/)
 # The two agents: which client runs each, with which model and effort. A model of None means the client's own
 # default model. Your own defaults for new workspaces go in ~/.config/readback/agents.json (or the file named by
 # READBACK_CONFIG), e.g. {"writer": {"model": "..."}, "reader": {"model": "..."}}. A workspace records its own values
@@ -203,6 +203,10 @@ def cmd_upgrade(a) -> int:
     changed = carry_tools(ws)
     gi = ws / ".gitignore"                                     # lines the template has gained since the workspace was made
     have = gi.read_text(encoding="utf-8").split("\n") if gi.exists() else []
+    if "site/" in have:                                        # before 0.11.0 the template said site/, which also hid tools/site/
+        have = [ln for ln in have if ln != "site/"] + ([] if "/site/" in have else ["/site/"])
+        gi.write_text("\n".join(ln for ln in have if ln) + "\n", encoding="utf-8")
+        changed.append(".gitignore (site/ is now /site/: the old line also ignored tools/site/)")
     new = [ln for ln in (ASSETS / "workspace" / "gitignore").read_text(encoding="utf-8").split("\n") if ln and ln not in have]
     if new:
         gi.write_text("\n".join([ln for ln in have if ln] + new) + "\n", encoding="utf-8")
@@ -1727,6 +1731,15 @@ def cmd_site(a) -> int:
         shutil.rmtree(fresh, ignore_errors=True)
         sys.exit(f"readback: the site could not be built ({type(exc).__name__}: {str(exc)[:200]}); the site that was there is unchanged. "
                  "This is a fault of the tool or a record it could not read: please report it.")
+    layers_note = ""
+    try:                                                      # the proof in layers, when its page is installed
+        import layers
+        if site_pages.LAYERS:
+            rep = layers.build(ws, fresh, fresh / "layers", check=True, quiet=True)
+            if rep:
+                layers_note = layers_line(rep)
+    except Exception as exc:                                  # the site stands without it
+        layers_note = f"  NOTE: the proof in layers could not be built ({type(exc).__name__}: {str(exc)[:160]})"
     shutil.rmtree(out, ignore_errors=True)
     fresh.rename(out)
     n = c["states"]
@@ -1747,7 +1760,30 @@ def cmd_site(a) -> int:
               + f"{k['links']:,} internal links, {k['broken']} broken; {c.get('bytes', 0) / 1e6:.1f} MB")
         for x in k.get("examples", [])[:10]:
             print("  BROKEN LINK:", x)
+    if layers_note:
+        print(layers_note)
     return 0
+
+
+def layers_line(rep: dict) -> str:
+    k = rep.get("katex") or {}
+    return (f"  the proof in layers: {len(rep['per_layer'])} layers, {rep['results_reached']} of {rep['results_in_notes']} results of the notes "
+            f"on the way down from {rep['root']}, {rep['library_reached']} of the background library; "
+            + (f"{k.get('checked', 0)} formulas typeset, {k.get('failed', 0)} failing" if k.get("checked") else "formulas not checked (no node)"))
+
+
+def cmd_layers(a) -> int:
+    """The proof in layers of an existing site: the way down from the root through what each proof quotes."""
+    import layers
+    ws = find_ws()
+    site = Path(a.site).expanduser().resolve() if a.site else ws / "site"
+    rep = layers.build(ws, site, Path(a.out).expanduser().resolve() if a.out else None, check=not a.no_check, quiet=False)
+    if not rep:
+        return 1
+    k = rep.get("katex") or {}
+    if k.get("failed"):
+        print(f"layers: {k['failed']} formulas do not render; their keys and messages are in {site / 'layers' / 'report.json'}")
+    return 1 if k.get("failed") else 0
 
 
 # ------------------------------------------------------------------------------------------------ starting an agent
@@ -2053,6 +2089,10 @@ def main() -> int:
     p.add_argument("--instructions", action="store_true", help="also write CLAUDE.md, AGENTS.md and exchange/PROTOCOL.md again from the present templates")
     p = sub.add_parser("site", help="build the web site: map, units, structured proofs, Lean source, each note's PDF beside its Lean text")
     p.add_argument("--out", help="where to write it (default: site/ in the workspace); the directory is replaced")
+    p = sub.add_parser("layers", help="the proof in layers: from the root down through what each proof quotes (also built by `site`)")
+    p.add_argument("--site", help="the site to add it to (default: site/ in the workspace)")
+    p.add_argument("--out", help="where to write it (default: layers/ in the site)")
+    p.add_argument("--no-check", action="store_true", help="do not typeset every formula with KaTeX to check it")
     p = sub.add_parser("mail", help="the mailbox between the two agents")
     p.add_argument("--as", dest="as_", required=True, help="your agent's name as in readback.json (by default fable for the writer, astra for the reader)")
     p.add_argument("action", choices=("inbox", "send", "archive", "status", "watch", "wait", "stop"))
@@ -2091,7 +2131,7 @@ def main() -> int:
         census(find_ws()); return 0
     if a.cmd == "units":
         units(find_ws()); return 0
-    return {"init": cmd_init, "mail": cmd_mail, "check": cmd_check, "note": cmd_note, "status": cmd_status, "site": cmd_site, "upgrade": cmd_upgrade, "start": cmd_start, "ledger": cmd_ledger, "root": cmd_root,
+    return {"init": cmd_init, "mail": cmd_mail, "check": cmd_check, "note": cmd_note, "status": cmd_status, "site": cmd_site, "layers": cmd_layers, "upgrade": cmd_upgrade, "start": cmd_start, "ledger": cmd_ledger, "root": cmd_root,
             "leakscan": cmd_leakscan, "signature": cmd_signature}[a.cmd](a)
 
 

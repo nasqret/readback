@@ -101,6 +101,44 @@ Checks that the build runs for itself: every `href`, `src` and `url()` that poin
 the rule: `site_pages.py --check-links DIR` repeats it on a built site), no page asks another host for anything.
 Publishing the site anywhere is the owner's decision; run `rb.py leakscan` on it first.
 
+## The proof in layers
+
+`rb.py site` also writes `site/layers/` (`scripts/layers.py`; `rb.py layers` builds it alone, `--no-check` skips the
+KaTeX check). A reader starts at the root theorem and goes down through what each proof quotes, as deep as they like.
+The first pane is the root; each result its proof quotes opens beside it, one layer deeper, and earlier panes stack
+to the left as narrow spines. A depth gauge, a map of all layers, search, hover cards and the reader's own marks and
+notes (kept in the browser, exported as Markdown or JSON) complete it.
+
+- **Layer.** A result is in layer k when the shortest chain of quotations from the root down to it has k steps.
+  "Quotes" means: the note's proof cites it (a `\ref`, a plain "Theorem A", an "Input N" resolved to where the input is
+  proved), or the formal proof uses it. The second kind comes from the steps' `uses` in the structured proofs and,
+  when the workspace has it, from the reader's kernel export (`reading/ledger/owner-edges.json.gz`, edges between
+  declarations with their kinds; `readback.json` "layers": {"edges": PATH}). Definitions, settings and conventions are
+  not layers; they open as hover cards.
+- **Root.** The first root of the kernel export (`reading/ledger/export-deps.json.gz`) when it exists; else the first
+  result of the root module that a note states; else the result of the notes that no other quotes and that reaches
+  most. `readback.json` "layers": {"root": "slug/label"} overrides it.
+- **The bottom.** Declarations of the background library (units outside the book's chapters, as on the front page) are
+  leaves: shown with their Lean text, never opened further. When the workspace has a catalogue of quoted results
+  (`book/plan/catalogue/part-*.json`: rows `{file, area, known_result, declarations: [{name, kind, class, says,
+  reference, place, relation, note}]}`; "layers": {"catalogue": DIR}), its texts and literature are shown, and a
+  typeset overlay of them (`book/site/catalogue-tex.json`: `{"schema": "readback/catalogue-tex/1", "texts": {first 16
+  hex digits of the SHA-1 of a text: its TeX}}`; "layers": {"catalogue_tex": FILE}) replaces a text that it covers.
+  The literature links are searches (zbMATH Open, Google Scholar), never guessed addresses.
+- **Fields.** "layers": {"fields": [{"name", "msc", "notes": [slug, ...], "modules": [module prefix, ...]}]} colours
+  the map by field of mathematics (at most eight, in the reference palette's order; the longest module prefix wins)
+  and names the field on every pane.
+- **What is read from a note.** The statements and proofs of the note's TeX, typeset with KaTeX from the note's own
+  macros (`data.tex`, the preamble, its `\input` files; a notation that the spec gives is made from the spec when the
+  note has not been built). Recognised: the theorem-like environments, statement boxes (`\statement{..}{\phantomsection
+  \label{X}\textbf{Theorem A} (title). …}`), inputs (`\inputhead`, `\inp{N}\label{X}`, `\item\label{i:…}`), proofs
+  after their statement or titled "Proof of Theorem A", and a section titled "… proof of Theorem N", whose prose
+  is the proof with each statement in it as a step. A notation macro of a defined function carries `\htmlData`, so
+  hovering over the symbol shows its definition. Macros that KaTeX cannot take (an `\ifx` test, a skipped argument)
+  are expanded before it.
+- **Checks.** Every formula is rendered with the vendored KaTeX (node) and the note's macros; `report.json` lists the
+  failures, the inputs whose proof is not found, and the counts per layer and field.
+
 ## A site on three levels, for a large artifact
 
 For an artifact with hundreds of units the built site is the start, not the end. The design that worked:
