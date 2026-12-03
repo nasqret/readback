@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: "Naskręcki"
     given-names: "Bartosz"
-version: "0.11.1"
+version: "0.11.2"
 date-released: "2026-12-03"
 license: 0BSD
 repository-code: "https://github.com/nasqret/readback"

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.2 (2026-12-03)
+
+**Fixed** (the proof in layers)
+- A theorem whose body is set in italics and holds a list showed every item one word per line. The italic group was
+  assembled inline, so the list stood inside `<p><em>`; the browser closed the paragraph there and opened the `<em>`
+  again inside each item, before its label, and the item's grid put everything into the label's column. A styled group
+  or argument (`{\itshape …}`, `\emph{…}`, `\textbf{…}`, …) that holds a list or a display is now a block that
+  carries the style (`sty-it`, `sty-bf`, `sty-tt`), and a test guards it. In the large case 29 results of 12 notes
+  were affected.
+- Since 0.11.1 the punctuation after an inline formula could start a line of its own. A formula and its punctuation
+  stay together again; only a formula wider than its line may break between its terms, measured when it is drawn and
+  again after a resize.
+- A wide display inside a list item scrolls in its own box instead of widening the list.
+
 ## 0.11.1 (2026-12-03)
 
 **Changed** (the proof in layers, `assets/layers/`; `references/map.md`, "Reading it")

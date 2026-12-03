@@ -148,6 +148,11 @@ kbd { font: 600 .7rem/1 var(--sans); border: 1px solid var(--rule); border-botto
 .ls > li { display: grid; grid-template-columns: 2.2em 1fr; gap: .2rem; margin: .3rem 0; }
 .ls > li > .li { text-align: right; padding-right: .5em; }
 .ls > li > div > p:first-child { margin-top: 0; }
+.ls > li > div { min-width: 0; }                      /* a wide display inside an item scrolls in its own box */
+/* a styled group that holds a list or a display (a theorem's body in italics, say) is a block carrying the style */
+.sty-it { font-style: italic; } .sty-bf { font-weight: 700; } .sty-tt { font-family: var(--mono); }
+.sty-it > :first-child, .sty-bf > :first-child, .sty-tt > :first-child { margin-top: 0; }
+.sty-it > :last-child, .sty-bf > :last-child, .sty-tt > :last-child { margin-bottom: 0; }
 .sub { margin: .6rem 0; }
 .nt { margin: .2rem 0; } .nt span { color: var(--muted); }
 .fig, .src { color: var(--muted); font-size: .92em; }
@@ -162,7 +167,7 @@ kbd { font: 600 .7rem/1 var(--sans); border: 1px solid var(--rule); border-botto
 
 /* references in the text */
 a.r, a.eq, .nw { white-space: nowrap; }
-.nw .katex { white-space: normal; }   /* a long formula still breaks between its terms; only its closing punctuation stays with it */
+.nw.brk .katex { white-space: normal; }   /* a formula wider than its line breaks between its terms (layers.js: fitWide) */
 a.r, a.eq, a.ci, a.nl, .w[data-dk] { color: var(--accent); text-decoration: underline dotted rgba(28, 93, 153, .55); text-underline-offset: .2em; cursor: pointer; }
 a.r:hover, a.eq:hover, a.ci:hover { color: var(--accent-deep); text-decoration-style: solid; }
 a.r.seen::after { content: ""; display: inline-block; width: .32em; height: .32em; margin-left: .12em; vertical-align: .35em; border-radius: 50%; background: #8FB0D3; }

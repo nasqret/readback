@@ -6,7 +6,7 @@
 Every sentence is tied to the Lean lines it renders, and a program checks every tie.**
 
 [![self-test](https://github.com/nasqret/readback/actions/workflows/selftest.yml/badge.svg)](https://github.com/nasqret/readback/actions/workflows/selftest.yml)
-![version](https://img.shields.io/badge/version-0.11.1-3730a3)
+![version](https://img.shields.io/badge/version-0.11.2-3730a3)
 ![status](https://img.shields.io/badge/status-early%20release-b45309)
 [![licence](https://img.shields.io/badge/licence-0BSD-047857)](LICENSE)
 ![python](https://img.shields.io/badge/python-3.9%2B%20·%20standard%20library-3776ab)

@@ -178,6 +178,20 @@ class Conversion(unittest.TestCase):
             outside = re.sub(r'<span class="m">.*?</span>|<div class="dm"[^>]*>.*?</div>|<[^>]+>', "", h, flags=re.S)
             self.assertFalse(re.search(r"\\[A-Za-z]|[{}$]", outside), outside)
 
+    def test_styled_group_with_blocks(self):
+        # a body in italics that holds a list and a display, and an \emph that holds a list: no block may stand inside
+        # <p> or <em>, or the browser closes the paragraph there and opens the <em> again inside every item of the list,
+        # before its label, and the item's layout breaks (one word per line)
+        h = self.note.html("{\\itshape Let $n\\ge0$. Then\\begin{enumerate}\\item[(i)] one,\\item[(ii)] two,"
+                           "\\end{enumerate}and \\[n+1>0.\\] \\emph{So\\begin{itemize}\\item three\\end{itemize}}}", "t:A")
+        for tag in ("p", "em"):
+            for inner in re.findall(r"<%s>(.*?)</%s>" % (tag, tag), h, flags=re.S):
+                self.assertNotRegex(inner, r"<(ol|ul|div|table)\b", h)
+        self.assertTrue(h.startswith('<div class="sty-it">'), h)
+        self.assertIn('<li><span class="li">(i)</span><div>one,</div></li>', h)
+        self.assertIn('<div class="dm"', h)
+        self.assertEqual(h.count('<div class="sty-it">'), 2, h)                        # the \emph is a styled block too
+
     def test_macros(self):
         m = self.note.katex_macros()
         self.assertEqual(m["\\sumTo"], "\\htmlData{dk=sumTo}{S(#1)}")               # made from the spec: no data.tex here

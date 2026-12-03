@@ -556,7 +556,12 @@ class Note:
                 if name in WRAP:
                     a, i = arg(s, i)
                     tag = WRAP[name]
-                    inner = assemble(self.walk(a, depth + 1), inline=True)
+                    pieces = self.walk(a, depth + 1)
+                    if any(p[0] == "b" for p in pieces):            # it holds a list or a display: a block of its own
+                        flush()
+                        out.append(styled_block(tag, pieces))
+                        continue
+                    inner = assemble(pieces, inline=True)
                     buf.append("<%s>%s</%s>" % (tag, inner, tag.split()[0]))
                     continue
                 if name in PLAIN:
@@ -675,7 +680,12 @@ class Note:
                 continue
             if c == "{":
                 g, i = group(s, i)
-                buf.append(self.font_group(g, depth))
+                r = self.font_group(g, depth)
+                if isinstance(r, tuple):                            # the group holds a list or a display
+                    flush()
+                    out.append(r)
+                else:
+                    buf.append(r)
                 continue
             if c == "}":
                 i += 1
@@ -740,8 +750,9 @@ class Note:
             return ""
         return re.sub(r"\\[A-Za-z]+|[{}]", "", m[2]).replace("\\_", "_")
 
-    def font_group(self, g: str, depth: int) -> str:
-        """{\\itshape …}, {\\bfseries …}, {\\color{x} …}, {\\fontsize{a}{b}\\selectfont …}: the text, styled."""
+    def font_group(self, g: str, depth: int) -> str | tuple:
+        """{\\itshape …}, {\\bfseries …}, {\\color{x} …}, {\\fontsize{a}{b}\\selectfont …}: the text, styled; a block
+        piece when the group holds a list or a display (a theorem's body set in italics, say)."""
         tag = None
         while True:
             g2 = g.lstrip()
@@ -764,7 +775,10 @@ class Note:
                 _, k = arg(g, 0)
                 _, k = arg(g, k)
                 g = g[k:]
-        inner = assemble(self.walk(g, depth + 1), inline=True)
+        pieces = self.walk(g, depth + 1)
+        if any(p[0] == "b" for p in pieces):
+            return styled_block(tag, pieces)
+        inner = assemble(pieces, inline=True)
         return "<%s>%s</%s>" % (tag, inner, tag) if tag and inner.strip() else inner
 
     def environment(self, env: str, content: str, depth: int) -> list:
@@ -985,6 +999,18 @@ def fix_math(tex: str) -> str:
     tex = re.sub(r"\\(leanfont|selectfont)\b", "", tex)
     tex = re.sub(r"\\intertext\{([^{}]*)\}", r"\\\\ \\text{\1} \\\\", tex)
     return tex
+
+
+STYLE_BLOCK = {"em": "sty-it", "strong": "sty-bf", "code": "sty-tt"}
+
+
+def styled_block(tag: str | None, pieces: list) -> tuple:
+    """A styled group or argument that holds a block: its paragraphs and blocks inside a <div> that carries the style.
+    A list or a display may not stand inside <p> or <em>: the browser would close the paragraph there and open the
+    <em> again inside every item of a list, before its label, which breaks the item's layout."""
+    body = assemble(pieces)
+    cls = STYLE_BLOCK.get((tag or "").split(" ")[0])
+    return ("b", '<div class="%s">%s</div>' % (cls, body) if cls else body)
 
 
 def assemble(pieces: list, inline: bool = False) -> str:

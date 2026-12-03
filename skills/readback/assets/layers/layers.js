@@ -90,6 +90,19 @@
         window.katex.render(tex, e, { displayMode: e.classList.contains('dm'), throwOnError: false, strict: 'ignore', trust, macros: macros || {} });
       } catch (err) { e.classList.add('bad'); e.textContent = tex; }
     });
+    fitWide(root);
+  }
+  // A formula and the punctuation after it share a no-wrap wrapper (.nw), so the punctuation never starts a line.
+  // Only a formula wider than the line it stands in may break between its terms (.brk), measured once it is drawn.
+  function fitWide(root) {
+    if (!root) { return; }
+    const all = [...root.querySelectorAll('.nw')];
+    all.forEach((e) => e.classList.remove('brk'));
+    all.filter((e) => {
+      const box = e.closest('p, div, li, td, h4');
+      const w = box ? box.clientWidth : 0;
+      return w > 0 && e.getBoundingClientRect().width > w + 1;
+    }).forEach((e) => e.classList.add('brk'));
   }
   function typesetFor(root, slug) {
     if (!slug) { typeset(root, {}, null); return Promise.resolve(); }
@@ -617,7 +630,10 @@
     if (loose().length) { hideCards(); }
     if (ev.target === stage) { navSoon(); }
   }, { capture: true, passive: true });
-  window.addEventListener('resize', () => { hideCards(); navSoon(); });
+  let fitT = 0;
+  const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(() => fitWide($('#panes')), 150); };
+  window.addEventListener('resize', () => { hideCards(); navSoon(); fitSoon(); });
+  if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(fitSoon); }      // the widths change once KaTeX's fonts are in
   function keepSet() {         // the hovered cards, the cards whose anchors are hovered, and the cards they hang from
     const keep = new Set();
     cards.forEach((c) => { if (c.el.matches(':hover') || (c.anchor && c.anchor.isConnected && c.anchor.matches(':hover'))) { for (let x = c; x; x = x.parent) { keep.add(x); } } });

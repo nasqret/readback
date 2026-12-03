@@ -48,7 +48,7 @@ from proof_steps import validate_proof
 from source_ranges import (SourceFile, checked_ranges, delimiter, digest, module_path, parsed_ranges,
                            quotation_bounds, read_statement_index, statement_bounds, tokens, whole_quote)
 
-VERSION = "0.11.1"
+VERSION = "0.11.2"
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
 
