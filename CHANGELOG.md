@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.1 (2026-12-03)
+
+**Changed** (the proof in layers, `assets/layers/`; `references/map.md`, "Reading it")
+- Previews no longer cover what they explain. A card opens only after the pointer rests (300 ms on a symbol or a
+  reference, 520 ms on a row or a dot), beside the visible pane, else below or above its anchor. It closes when the
+  pointer leaves (with a grace period on the way to the card) or the text scrolls. Cards can be pinned, closed and,
+  when pinned, dragged; Esc closes the top one; *Previews* (P) turns them off, kept in the browser.
+- A smoother descent: eased scrolling of the stack, stopped by the reader's own wheel, touch or click; no slivers of
+  covered panes; a new pane slides in with its header at once, and its data is fetched while the pointer rests on its
+  reference.
+- Buttons: back and forward along the path, the theorem, previous and next pane, previews, and *Link* (copies the
+  address of the open path). *Go deeper* opens the next quoted result not read yet, preferring one whose proof quotes
+  further results, then one in the next layer. Short confirmations appear as toasts.
+- On a phone the bar wraps and keeps its main buttons; equation numbers keep their room beside a long display; a long
+  formula inside a no-wrap wrapper breaks between its terms.
+
+**Fixed**
+- `scripts/layers.py`: `\rule` (a strut or a drawn box, as in a custom end-of-proof sign) is skipped when a note's
+  TeX is read, instead of leaving its dimensions in the text.
+
 ## 0.11.0 (2026-12-02)
 
 **Added**

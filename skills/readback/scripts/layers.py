@@ -576,6 +576,11 @@ class Note:
                     _, i = arg(s, i)
                     _, i = arg(s, i)
                     continue
+                if name == "rule":               # a strut or a box drawn with \rule[raise]{width}{height}: nothing to read
+                    _, i = oarg(s, i)
+                    _, i = arg(s, i)
+                    _, i = arg(s, i)
+                    continue
                 if name in ("hspace",):
                     _, i = arg(s, i)
                     buf.append(" ")

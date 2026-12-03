@@ -138,6 +138,13 @@ notes (kept in the browser, exported as Markdown or JSON) complete it.
   are expanded before it.
 - **Checks.** Every formula is rendered with the vendored KaTeX (node) and the note's macros; `report.json` lists the
   failures, the inputs whose proof is not found, and the counts per layer and field.
+- **Reading it.** A preview opens only when the pointer rests: 300 ms on a symbol or a reference, 520 ms on a row of
+  a list or a dot of the map. It opens beside the visible pane, or else below or above its anchor, never on the text
+  it explains. It closes when the pointer leaves it or the text scrolls; *Pin* keeps it, and a pinned card can be
+  dragged. Esc closes the top card; *Previews* (P) turns them off, and the choice is kept in the browser. The bar has
+  back and forward along the reader's path, the theorem (Home), the previous and next pane (arrow keys), and *Link*,
+  which copies an address that opens the same panes. *Go deeper* (G) on each pane opens a quoted result not read yet,
+  preferring one whose proof quotes further results, then one in the next layer, then the order of the text.
 
 ## A site on three levels, for a large artifact
 

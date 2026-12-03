@@ -1,7 +1,8 @@
 /* The proof in layers: the page script. No library but KaTeX; nothing is fetched from elsewhere.
    Data (written by tools/layers.py): data/graph.json (every result, its layer, what its proof quotes),
    data/n/<slug>.json (a note: statements, proofs, Lean, its macros), data/sp/<slug>.json (structured proofs),
-   data/lib/<k>.json (the library results). The reader's marks and notes stay in this browser (localStorage). */
+   data/lib/<k>.json (the library results). The reader's marks, notes and preferences stay in this browser
+   (localStorage). */
 (() => {
   'use strict';
   const doc = document;
@@ -22,6 +23,12 @@
   let G = null, byId = new Map(), usedBy = [], store = null, KEY = 'rb-layers';
   const panes = [];
   const stage = $('#panes');
+  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // ------------------------------------------------------------------ preferences (previews on hover), kept in this browser
+  const PREF = 'rb-layers:prefs';
+  const prefs = (() => { try { return Object.assign({ previews: true }, JSON.parse(localStorage.getItem(PREF) || '{}')); } catch (e) { return { previews: true }; } })();
+  const savePrefs = () => { try { localStorage.setItem(PREF, JSON.stringify(prefs)); } catch (e) { /* private mode */ } };
 
   // ------------------------------------------------------------------ data
   const cache = new Map();
@@ -39,6 +46,13 @@
   const noteOf = (n) => (n.n != null && n.n >= 0 ? G.notes[n.n] : null);
   const chapterTitle = (num) => ((G.chapters || []).find((c) => c.numeral === num) || {}).title || '';
   const target = (i) => { const n = N(i); return n.k === 'I' && n.is && n.is.length === 1 ? n.is[0] : i; };
+  function prefetch(t) {        // while the pointer rests on a reference, its statement is fetched: the click is then instant
+    let i = null;
+    if (t.dataset.n != null) { i = byId.get(t.dataset.n); } else if (t.dataset.i != null) { i = +t.dataset.i; }
+    if (i == null || Number.isNaN(i) || !N(i)) { return; }
+    const n = N(target(i));
+    if (isLib(n)) { libEntry(n); } else if (slugOf(n)) { noteShard(slugOf(n)).catch(() => null); }
+  }
 
   // ------------------------------------------------------------------ depth colours: one blue ramp, surface to bedrock
   function tone(L) {
@@ -55,8 +69,8 @@
     const parts = String(s || '').split(/(?<!\\)\$/);
     return parts.map((p, k) => (k % 2 ? '<span class="m">' + esc(p) + '</span>' : esc(p
       .replace(/\\(emph|textit|kw)\{([^{}]*)\}/g, '$2').replace(/\\(textup|textrm|text|mbox)\{([^{}]*)\}/g, '$2')
-      .replace(/~/g, ' ').replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”')
-      .replace(/\\[,;:]/g, ' ').replace(/\\[A-Za-z]+\*?/g, '').replace(/[{}]/g, '')))).join('');
+      .replace(/~/g, ' ').replace(/---/g, '—').replace(/--/g, '–').replace(/``/g, '“').replace(/''/g, '”')
+      .replace(/\\[,;:]/g, ' ').replace(/\\[A-Za-z]+\*?/g, '').replace(/[{}]/g, '')))).join('');
   }
   function overlayText(s) {   // a step of a structured proof: $…$ formulas and `Lean names`
     return String(s || '').split(/((?<!\\)\$[^$]+\$|`[^`]+`)/).map((p) => {
@@ -160,17 +174,45 @@
     doc.querySelectorAll('#gauge .lrow').forEach((r) => r.classList.toggle('on', on.has(+r.dataset.l)));
   }
 
-  // ------------------------------------------------------------------ panes
+  // ------------------------------------------------------------------ the stage: where each pane comes to rest, and the motion
   const paneW = () => (panes[0] ? panes[0].el.offsetWidth : 700);
   const spineW = () => { const s = panes[0] && panes[0].el.querySelector('.spine'); return s ? s.offsetWidth : 0; };
-  function scrollToPane(k, instant) {
-    const S = spineW(), cw = stage.clientWidth;
-    let x = 0;                 // where pane k is in the flow: the widths before it (its offsetLeft moves when it sticks)
-    for (let j = 0; j < k && j < panes.length; j++) { x += panes[j].el.offsetWidth; }
-    const W = panes[k] ? panes[k].el.offsetWidth : paneW();
-    const left = Math.min(x - k * S, Math.max(0, x + W - cw));
-    spacer();
-    if (instant) { stage.style.scrollBehavior = 'auto'; stage.scrollLeft = left; stage.style.scrollBehavior = ''; } else { stage.scrollTo({ left, behavior: 'smooth' }); }
+  const startLeft = (j) => Math.max(0, j * (paneW() - spineW()));     // pane j just after the stacked spines of 0..j-1
+  function leftFor(k) {        // the scroll position that shows pane k whole; a covered pane never shows a sliver of its text
+    const W = paneW(), S = spineW(), C = stage.clientWidth;
+    let L = Math.min(startLeft(k), Math.max(0, (k + 1) * W - C));
+    let j = 0;
+    while (j < k && (j + 1) * W - L <= (j + 1) * S) { j += 1; }            // panes before j lie stacked, their spines showing
+    const vis = Math.min(W, (j + 1) * W - L - j * S) - S;                   // how much of pane j's text shows beside pane j+1
+    if (j < k && vis > 0 && vis < 0.45 * (W - S)) { L = startLeft(j + 1); }  // a sliver: stack pane j as well
+    return L;
+  }
+  function firstShown() {      // the first pane that is not stacked under the next one
+    const W = paneW(), S = spineW(), L = stage.scrollLeft;
+    let j = 0;
+    while (j < panes.length - 1 && (j + 1) * W - L <= (j + 1) * S + 1) { j += 1; }
+    return j;
+  }
+  let anim = null;
+  function animateTo(to, instant) {
+    if (anim) { cancelAnimationFrame(anim); anim = null; }
+    const from = stage.scrollLeft, d = to - from;
+    if (instant || reduced || Math.abs(d) < 1) { stage.scrollLeft = to; navState(); return; }
+    const dur = Math.min(560, 280 + Math.abs(d) * 0.16), t0 = performance.now();
+    const step = (t) => {
+      const x = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - x, 3);      // ease out: quick start, soft landing
+      stage.scrollLeft = from + d * e;
+      if (x < 1) { anim = requestAnimationFrame(step); } else { anim = null; navState(); }
+    };
+    anim = requestAnimationFrame(step);
+  }
+  ['wheel', 'touchstart', 'pointerdown'].forEach((t) => stage.addEventListener(t, () => { if (anim) { cancelAnimationFrame(anim); anim = null; } }, { passive: true }));
+  function scrollToPane(k, instant) { spacer(); animateTo(leftFor(k), instant); }
+  function prevPane() { const j = firstShown(); if (stage.scrollLeft > 2) { spacer(); animateTo(j > 0 ? startLeft(j - 1) : 0); } }
+  function nextPane() {
+    if (!panes.length) { return; }
+    const end = leftFor(panes.length - 1);
+    if (stage.scrollLeft < end - 2) { spacer(); animateTo(Math.min(end, startLeft(firstShown() + 1))); }
   }
   function spacer() {          // room after the last pane, so that it can come to rest at its place in the stack
     let sp = stage.querySelector('.spacer');
@@ -178,6 +220,8 @@
     stage.appendChild(sp);
     sp.style.flex = '0 0 ' + Math.max(0, stage.clientWidth - paneW()) + 'px';
   }
+
+  // ------------------------------------------------------------------ panes
   function makePane(i, k) {
     const n = N(i);
     const el = h('section', 'pane loading k-' + n.k);
@@ -188,8 +232,11 @@
     el.setAttribute('aria-label', n.d);
     const sp = h('div', 'spine', '<span><em>' + (n.L == null ? '·' : n.L) + '</em>&ensp;' + esc(n.d) + '</span>');
     sp.title = n.d + (n.L == null ? '' : ' · layer ' + n.L);
-    sp.addEventListener('click', () => scrollToPane(k));
-    const body = h('div', 'pbody');
+    sp.addEventListener('click', () => scrollToPane(+el.style.getPropertyValue('--i')));
+    // what is known at once (the graph): the layer and the name; the statement follows when its note has arrived
+    const body = h('div', 'pbody', '<header class="ph"><div class="meta">' + chip(n, 'lay') + fieldTag(n) + '</div><h2>'
+      + (isLib(n) ? '<code>' + esc(n.d) + '</code>' : '<span class="lbl">' + esc(n.d) + '</span>') + '</h2></header>'
+      + '<div class="skel" aria-hidden="true"><i></i><i></i><i></i><i></i></div>');
     el.append(sp, body);
     return { i, k, el, body };
   }
@@ -197,34 +244,43 @@
   function openAt(k, i, how) {
     i = target(i);
     if (panes[k] && panes[k].i === i) { scrollToPane(k); return; }
+    hideCards();
     truncate(k);
     const p = makePane(i, k);
     panes.push(p);
     stage.insertBefore(p.el, stage.querySelector('.ghostpane, .spacer'));
+    if (how !== 'instant' && !reduced) {
+      p.el.classList.add('enter');
+      p.el.addEventListener('animationend', () => p.el.classList.remove('enter'), { once: true });
+    }
     fill(p);
     seen(i);
     after(how);
     requestAnimationFrame(() => scrollToPane(k, how === 'instant'));
   }
   function openPath(list, how) {
+    hideCards();
     truncate(0);
     list.forEach((i, k) => { const p = makePane(target(i), k); panes.push(p); stage.insertBefore(p.el, stage.querySelector('.ghostpane, .spacer')); fill(p); seen(target(i)); });
     after(how);
-    requestAnimationFrame(() => scrollToPane(panes.length - 1, true));
+    requestAnimationFrame(() => scrollToPane(panes.length - 1, how === 'replace' || how === 'instant'));
   }
   function ghost() {           // the empty place where the next layer opens
     const old = stage.querySelector('.ghostpane');
     if (old) { old.remove(); }
     if (panes.length !== 1) { return; }
-    const g = h('div', 'ghostpane', '<div><b>Layer 1 opens here</b>Choose a result that the proof quotes, in the text or in the list under it.</div>');
+    const g = h('div', 'ghostpane', '<div><b>Layer 1 opens here</b>Choose a result that the proof quotes, in the text or in the list under it, or press <span class="kb">Go deeper</span>.</div>');
     stage.insertBefore(g, stage.querySelector('.spacer'));
   }
+  // the browser's history holds the paths; its index here tells whether Back and Forward can go anywhere
+  let hix = 0, hmax = 0;
   function after(how) {
     ghost();
     gaugeOpen();
     marks(stage);
     const hash = '#p=' + panes.map((p) => encodeURIComponent(N(p.i).id)).join(',');
-    if (how === 'replace' || how === 'instant') { history.replaceState(null, '', hash); } else if (location.hash !== hash) { history.pushState(null, '', hash); }
+    if (how === 'replace' || how === 'instant') { history.replaceState({ ix: hix }, '', hash); } else if (location.hash !== hash) { hix += 1; hmax = hix; history.pushState({ ix: hix }, '', hash); }
+    navState();
   }
   function pathTo(i) {
     const p = [i];
@@ -237,6 +293,24 @@
     const n = N(i);
     if (n.L != null) { openPath(pathTo(i)); return; }
     openAt(panes.length, i);
+  }
+  function goHome() { if (G && !(panes.length === 1 && panes[0].i === G.root)) { openPath([G.root]); } }
+  function quotedOrder(n, i) {   // what "Go deeper" walks through: the results the text quotes, those only the formal proof uses, then definitions
+    const u = (n.u || []).filter((j) => j !== i), f = (n.f || []).filter((j) => j !== i && !u.includes(j));
+    const [ru, du] = split(u), [rf] = split(f);
+    return ru.concat(rf, du);
+  }
+  function deeper(p) {         // the next result to read: one that has not been opened, that opens further, one layer down
+    if (!p) { return; }
+    const n = N(p.i), order = quotedOrder(n, p.i);
+    if (!order.length) { toast('The descent ends here: this result quotes nothing.'); return; }
+    const opensOn = (j) => { const m = N(target(j)); return (m.u && m.u.length) || (m.f && m.f.length) ? 0 : 1; };
+    const below = (j) => (n.L != null && N(target(j)).L === n.L + 1 ? 0 : 1);
+    const ranked = order.map((j, k) => [j, opensOn(j), below(j), k]).sort((x, y) => x[1] - y[1] || x[2] - y[2] || x[3] - y[3]).map((x) => x[0]);
+    const open = new Set(panes.map((q) => q.i));
+    const next = ranked.find((j) => !store.seen[N(target(j)).id] && !open.has(target(j)));
+    if (next == null) { toast('You have opened every result this proof quotes; here is the first again.'); }
+    openAt(p.k + 1, next == null ? ranked[0] : next);
   }
 
   // ------------------------------------------------------------------ the content of a pane
@@ -286,9 +360,10 @@
     return '<div class="intro"><p><b>Start here.</b> This is the surface: the final theorem. Its proof quotes other results, and each of '
       + 'them opens beside it, one layer deeper. The way down has ' + (G.deepest + 1) + ' layers: ' + fmt(t.notes) + ' results of the notes, '
       + 'whose proofs open further, and ' + fmt(t.lib) + ' results of the background library, where the descent ends. '
-      + 'Go as deep as you like, wherever you like.</p>'
-      + '<p>Hover over a symbol for its definition and over a reference for its statement. Mark a result <i>digested</i> once you have '
-      + 'understood it, and keep your own notes beside it: they stay in this browser.</p>'
+      + 'Go as deep as you like, wherever you like; <i>Go deeper</i> opens the next result you have not read, preferring those that lead further down.</p>'
+      + '<p>Rest the pointer on a symbol for its definition, or on a reference for its statement: the preview opens beside the pane, '
+      + 'and <i>Pin</i> keeps it. Mark a result <i>digested</i> once you have understood it, and keep your own notes beside it: they stay '
+      + 'in this browser.</p>'
       + (G.lede ? '<p class="claim">' + esc(G.lede) + '</p>' : '') + '</div>';
   }
   function head(n, p, extra) {
@@ -296,8 +371,11 @@
     const where = isLib(n) ? '<span class="where">Library · ' + esc(CLASS[n.c] || 'declaration') + '</span>'
       : '<span class="where">' + (nt.chapter ? 'Chapter ' + nt.chapter + ' · ' + esc(chapterTitle(nt.chapter)) + ' · ' : '')
         + '<a href="' + nt.href + '" target="_blank" rel="noopener" title="the note in the reading site">' + esc(nt.title) + '</a></span>';
+    const canDig = quotedOrder(n, p.i).length > 0;
     return '<header class="ph"><div class="meta">' + chip(n, 'lay') + fieldTag(n) + where + '</div>' + extra
       + '<div class="acts"><button class="dig" type="button" aria-pressed="' + !!store.dug[n.id] + '">Digested</button>'
+      + (canDig ? '<button class="deeper" type="button" title="Open the next result this proof quotes that you have not opened yet, preferring those that lead further down (G)">Go deeper'
+        + '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9M4 8.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : '')
       + (!isLib(n) && n.p ? '<a class="ghost" href="' + readHref(slugOf(n), labelOf(n)) + '" target="_blank" rel="noopener">Read it in the note · p. ' + n.p + '</a>' : '')
       + (p.k > 0 ? '<button class="ghost cls" type="button" title="Close this pane and those after it">Close</button>' : '') + '</div></header>';
   }
@@ -339,8 +417,10 @@
     const n = N(p.i);
     const dig = p.body.querySelector('.dig');
     if (dig) { dig.addEventListener('click', () => toggleDug(p.i)); }
+    const dp = p.body.querySelector('.deeper');
+    if (dp) { dp.addEventListener('click', () => deeper(panes[+p.el.style.getPropertyValue('--i')])); }
     const cls = p.body.querySelector('.cls');
-    if (cls) { cls.addEventListener('click', () => { truncate(p.k); after(); if (p.k > 0) { scrollToPane(p.k - 1); } }); }
+    if (cls) { cls.addEventListener('click', () => { const k = +p.el.style.getPropertyValue('--i'); truncate(k); after(); if (k > 0) { scrollToPane(k - 1); } }); }
     const ta = p.body.querySelector('.mine textarea'), prev = p.body.querySelector('.mine .prev');
     if (ta) {
       const show = () => { prev.innerHTML = mdText(ta.value); typesetFor(prev, slug); };
@@ -354,7 +434,7 @@
     const id = N(i).id;
     if (store.dug[id]) { delete store.dug[id]; } else { store.dug[id] = Date.now(); }
     save();
-    doc.querySelectorAll('.pane').forEach((el) => { if (+el.dataset.i === i) { el.querySelector('.dig').setAttribute('aria-pressed', String(!!store.dug[id])); } });
+    doc.querySelectorAll('.pane').forEach((el) => { if (+el.dataset.i === i) { const b = el.querySelector('.dig'); if (b) { b.setAttribute('aria-pressed', String(!!store.dug[id])); } } });
     marks(stage);
   }
   async function fill(p) {
@@ -365,7 +445,6 @@
       p.body.innerHTML = '<p class="note-lead">This result could not be loaded (' + esc(err.message) + '). The page needs to be served over http.</p>';
     }
     p.el.classList.remove('loading');
-    if (panes[panes.length - 1] === p) { scrollToPane(p.k, true); }
   }
   async function fillItem(p) {
     const n = N(p.i), slug = slugOf(n), sh = await noteShard(slug), it = sh.items[labelOf(n)] || {};
@@ -487,42 +566,84 @@
     return id ? byId.get(id) : null;
   }
 
-  // ------------------------------------------------------------------ hover cards (a reference's statement, a symbol's definition)
-  const cards = [];
-  let showT = null, hideT = null;
+  // ------------------------------------------------------------------ previews (a reference's statement, a symbol's definition)
+  // A preview opens only when the pointer rests on a symbol or a reference (not while it passes over them), beside
+  // the pane that is being read rather than on it, and it closes when the pointer goes elsewhere or anything scrolls.
+  // Pin keeps one open; a pinned card can be dragged aside. The Previews button (P) switches them off.
+  const cards = [];             // { el, anchor, parent, pane, pinned }
   const TRIG = 'a.r[data-n], .q[data-i], .uses a[data-i], [data-dk], a.eq[data-eq], a.ci[data-cite], .dot2[data-i]';
-  const touch = window.matchMedia && window.matchMedia('(hover: none)').matches;
-  doc.addEventListener('mouseover', (ev) => {
-    if (touch) { return; }
-    if (ev.target.closest('.card')) { clearTimeout(hideT); }
-    const t = ev.target.closest && ev.target.closest(TRIG);
-    if (!t) { return; }
-    clearTimeout(hideT);
-    if (cards.some((c) => c.anchor === t)) { return; }
-    clearTimeout(showT);
-    showT = setTimeout(() => showCard(t), t.matches('.q, .dot2') ? 420 : 240);
-  });
-  doc.addEventListener('mouseout', (ev) => {
-    if (touch) { return; }
-    const to = ev.relatedTarget;
-    if (to && to.closest && (to.closest('.card') || to.closest(TRIG) === ev.target.closest(TRIG))) { return; }
-    clearTimeout(showT);
-    clearTimeout(hideT);
-    hideT = setTimeout(pruneCards, 280);
-  });
-  function pruneCards() {
-    const hovered = cards.filter((c) => c.el.matches(':hover') || c.anchor.matches(':hover'));
-    const keep = hovered.length ? Math.max(...hovered.map((c) => c.level)) : -1;
-    while (cards.length && cards[cards.length - 1].level > keep) { cards.pop().el.remove(); }
+  const touch = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+  const dwell = { el: null, x: 0, y: 0, timer: 0 };
+  const STILL = 7;               // pixels: a pointer that moves less than this is resting
+  const restFor = (t) => (t.matches('.q, .dot2') ? 520 : 300);
+  let leaveT = 0, lastDist = Infinity;
+  function cancelDwell() { clearTimeout(dwell.timer); dwell.el = null; }
+  const loose = () => cards.filter((c) => !c.pinned);
+  function distTo(el, x, y) {
+    const r = el.getBoundingClientRect();
+    return Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
   }
-  function hideCards() { clearTimeout(showT); while (cards.length) { cards.pop().el.remove(); } }
-  async function showCard(t, pinned) {
-    const parent = t.closest('.card');
-    const level = parent ? cards.findIndex((c) => c.el === parent) + 1 : 0;
-    while (cards.length > level) { cards.pop().el.remove(); }
-    const el = h('div', 'card');
-    el.setAttribute('role', 'tooltip');
-    const c = { el, anchor: t, level, pane: t.closest('.pane') || (parent && cards[level - 1] && cards[level - 1].pane) || null };
+  doc.addEventListener('pointermove', (ev) => {
+    if (touch || (ev.pointerType && ev.pointerType !== 'mouse')) { return; }
+    const x = ev.clientX, y = ev.clientY;
+    const tgt = ev.target && ev.target.closest ? ev.target : null;
+    const inCard = tgt && tgt.closest('.card');
+    const t = tgt && tgt.closest(TRIG);
+    const own = t && cards.find((c) => c.anchor === t);
+    if (inCard || own) { clearTimeout(leaveT); leaveT = 0; lastDist = 0; }
+    if (t && !own && prefs.previews) {
+      if (dwell.el !== t || Math.hypot(x - dwell.x, y - dwell.y) > STILL) {
+        clearTimeout(dwell.timer);
+        dwell.el = t; dwell.x = x; dwell.y = y;
+        prefetch(t);
+        dwell.timer = setTimeout(() => { if (dwell.el === t && t.isConnected && t.matches(':hover')) { showCard(t); } }, restFor(t));
+      }
+    } else if (!t) { cancelDwell(); }
+    if (!inCard && !own) {
+      const top = loose().pop();
+      if (top) {                 // leaving the anchor: the card stays while the pointer travels towards it
+        const d = distTo(top.el, x, y);
+        if (d < lastDist - 0.5) { clearTimeout(leaveT); leaveT = setTimeout(hideLoose, 450); } else if (!leaveT || d > lastDist + 0.5) { clearTimeout(leaveT); leaveT = setTimeout(hideLoose, 170); }
+        lastDist = d;
+      }
+    }
+  }, { passive: true });
+  doc.addEventListener('pointerleave', () => { cancelDwell(); hideCards(); });
+  window.addEventListener('blur', () => { cancelDwell(); hideCards(); });
+  doc.addEventListener('pointerdown', (ev) => { if (!(ev.target.closest && ev.target.closest('.card'))) { hideCards(); } }, true);
+  doc.addEventListener('scroll', (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('.card')) { return; }
+    cancelDwell();
+    if (loose().length) { hideCards(); }
+    if (ev.target === stage) { navSoon(); }
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', () => { hideCards(); navSoon(); });
+  function keepSet() {         // the hovered cards, the cards whose anchors are hovered, and the cards they hang from
+    const keep = new Set();
+    cards.forEach((c) => { if (c.el.matches(':hover') || (c.anchor && c.anchor.isConnected && c.anchor.matches(':hover'))) { for (let x = c; x; x = x.parent) { keep.add(x); } } });
+    return keep;
+  }
+  function hideLoose() {
+    leaveT = 0; lastDist = Infinity;
+    const keep = keepSet();
+    for (let k = cards.length - 1; k >= 0; k--) { if (!cards[k].pinned && !keep.has(cards[k])) { drop(k); } }
+  }
+  function drop(k) {
+    const c = cards[k];
+    cards.splice(k, 1);
+    if (c.anchor && !cards.some((x) => x.anchor === c.anchor)) { c.anchor.classList.remove('anchored'); }
+    c.el.classList.remove('show');
+    setTimeout(() => c.el.remove(), reduced ? 0 : 160);
+  }
+  function hideCards(all) { cancelDwell(); clearTimeout(leaveT); leaveT = 0; lastDist = Infinity; for (let k = cards.length - 1; k >= 0; k--) { if (all || !cards[k].pinned) { drop(k); } } }
+  function closeTop() { const c = loose().pop() || cards[cards.length - 1]; if (c) { drop(cards.indexOf(c)); return true; } return false; }
+  const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.6 2.2l4.2 4.2-1.6.6-2.4 2.4.3 3-1 1-2.6-2.6-3.4 3.4-.9-.1-.1-.9 3.4-3.4L2.9 7.2l1-1 3 .3 2.4-2.4z" fill="currentColor"/></svg>';
+  async function showCard(t, pin) {
+    const parentEl = t.closest('.card');
+    const parent = parentEl ? cards.find((c) => c.el === parentEl) || null : null;
+    const chain = new Set();
+    for (let x = parent; x; x = x.parent) { chain.add(x); }
+    for (let k = cards.length - 1; k >= 0; k--) { if (!cards[k].pinned && !chain.has(cards[k])) { drop(k); } }
     let slug = null, html = '', i = null;
     if (t.matches('a.eq[data-eq]')) {
       const [s, lab] = splitId(t.dataset.eq);
@@ -547,23 +668,63 @@
       if (i != null) { const r = await cardNode(i, t); html = r.html; slug = r.slug; }
     }
     if (!html || !t.isConnected) { return; }
-    if (!t.matches(':hover') && !pinned) { return; }
-    el.innerHTML = html;
+    if (!pin && (!prefs.previews || !t.matches(':hover'))) { return; }
+    if (cards.some((c) => c.anchor === t)) { return; }
+    const el = h('div', 'card' + (pin ? ' pinned' : ''));
+    el.setAttribute('role', pin ? 'dialog' : 'tooltip');
+    el.innerHTML = '<div class="ctools"><button class="cpin" type="button" title="Pin: keep this card open" aria-label="Pin this card" aria-pressed="' + !!pin + '">' + PIN + '</button>'
+      + '<button class="cx" type="button" title="Close (Esc)" aria-label="Close this card">×</button></div>' + html;
     if (slug) { el.dataset.slug = slug; }
+    el.style.visibility = 'hidden';
     doc.body.appendChild(el);
+    const c = { el, anchor: t, parent, pane: t.closest('.pane') || (parent && parent.pane) || null, pinned: !!pin, i };
     cards.push(c);
-    place(el, t);
-    typesetFor(el, slug).then(() => place(el, t));
+    await typesetFor(el, slug);
+    if (!el.isConnected) { return; }
     marks(el);
-    const open = el.querySelector('.open');
-    if (open && i != null) {
-      open.addEventListener('click', () => {
-        const k = c.pane ? +c.pane.style.getPropertyValue('--i') : panes.length - 1;
-        hideCards();
-        closeOverlay();
-        if (c.pane) { openAt(k + 1, i); } else { goTo(i); }
-      });
+    place(el, t);
+    el.style.visibility = '';
+    t.classList.add('anchored');
+    requestAnimationFrame(() => el.classList.add('show'));
+  }
+  function visibleRect(el) {   // the part of a pane that the next pane does not cover
+    const r = el.getBoundingClientRect();
+    let right = r.right;
+    if (el.classList.contains('pane')) {
+      const k = +el.style.getPropertyValue('--i');
+      if (panes[k + 1]) { right = Math.min(right, panes[k + 1].el.getBoundingClientRect().left); }
     }
+    return { left: r.left, right, top: r.top, bottom: r.bottom };
+  }
+  function place(el, t) {
+    const vw = window.innerWidth, vh = window.innerHeight, gap = 14;
+    const top0 = ($('.bar') ? $('.bar').getBoundingClientRect().bottom : 0) + 8;
+    const r = t.getBoundingClientRect();
+    const zoneEl = t.closest('.card') || t.closest('.pane') || t.closest('.sheet');
+    const z = zoneEl ? visibleRect(zoneEl) : { left: r.left, right: r.right };
+    const want = Math.min(496, vw - 24);
+    const room = { r: vw - 8 - (z.right + gap), l: z.left - gap - 8 };
+    let side = room.r >= 300 ? 'r' : room.l >= 300 ? 'l' : '';
+    const w = side ? Math.min(want, room[side]) : want;
+    el.style.width = w + 'px';
+    el.style.maxHeight = '';
+    let x, y;
+    if (side) {                                  // beside the pane (or the card) the reader is in, level with the anchor
+      x = side === 'r' ? z.right + gap : z.left - gap - w;
+      const hh = el.offsetHeight;
+      y = Math.max(top0, Math.min(r.top - 18, vh - hh - 10));
+    } else {                                     // no room beside it: below or above the anchor's line, never on it
+      const below = vh - 10 - (r.bottom + 10), above = r.top - 10 - top0;
+      side = below >= el.offsetHeight || below >= above ? 'b' : 't';
+      el.style.maxHeight = Math.max(160, side === 'b' ? below : above) + 'px';
+      const hh = el.offsetHeight;
+      x = Math.min(Math.max(8, r.left - 12), vw - w - 8);
+      y = side === 'b' ? r.bottom + 10 : Math.max(top0, r.top - 10 - hh);
+    }
+    el.style.left = Math.round(x) + 'px';
+    el.style.top = Math.round(y) + 'px';
+    el.dataset.side = side;
+    el.style.setProperty('--beak', Math.round(Math.min(Math.max(16, r.top + r.height / 2 - y), el.offsetHeight - 16)) + 'px');
   }
   function splitId(s) { const k = s.indexOf('/'); return [s.slice(0, k), s.slice(k + 1)]; }
   async function cardNode(i, t) {
@@ -588,16 +749,92 @@
       + (t.closest('.pane') && +t.closest('.pane').dataset.i === i ? '' : '<button class="open" type="button">Open beside →</button>') + '</div>';
     return { html, slug };
   }
-  function place(el, t) {
-    const r = t.getBoundingClientRect(), w = el.offsetWidth, hh = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
-    let left = Math.min(Math.max(8, r.left - 12), vw - w - 8);
-    let top = r.bottom + 8;
-    if (top + hh > vh - 8 && r.top - hh - 8 > 8) { top = r.top - hh - 8; }
-    top = Math.max(8, Math.min(top, vh - hh - 8));
-    el.style.left = left + 'px';
-    el.style.top = top + 'px';
+  function openFromCard(c, i) {
+    const k = c.pane && c.pane.isConnected ? +c.pane.style.getPropertyValue('--i') : panes.length - 1;
+    const fromSheet = !c.pane;
+    hideCards();
+    if (fromSheet && ov) { closeOverlay(); goTo(i); return; }
+    openAt(k + 1, i);
   }
-  stage.addEventListener('scroll', () => { if (cards.length) { hideCards(); } }, { passive: true });
+  doc.addEventListener('click', async (ev) => {      // inside a card: pin, close, open beside, or follow a reference
+    const cardEl = ev.target.closest && ev.target.closest('.card');
+    if (!cardEl) { return; }
+    const c = cards.find((x) => x.el === cardEl);
+    if (!c) { return; }
+    if (ev.target.closest('.cx')) { drop(cards.indexOf(c)); return; }
+    if (ev.target.closest('.cpin')) {
+      c.pinned = !c.pinned;
+      cardEl.classList.toggle('pinned', c.pinned);
+      cardEl.setAttribute('role', c.pinned ? 'dialog' : 'tooltip');
+      cardEl.querySelector('.cpin').setAttribute('aria-pressed', String(c.pinned));
+      if (c.pinned) { toast('Pinned: the card stays until you close it. Drag it by its top line.'); }
+      return;
+    }
+    if (ev.target.closest('.open')) { if (c.i != null) { openFromCard(c, c.i); } return; }
+    const t = ev.target.closest('a.r[data-n], .uses a[data-i], [data-dk], a.eq[data-eq], a.ci[data-cite]');
+    if (!t) { return; }
+    ev.preventDefault();
+    if (t.matches('a.eq, a.ci')) { showCard(t, true); return; }
+    const i = t.dataset.dk != null ? await defNode(t, cardEl) : t.dataset.n != null ? byId.get(t.dataset.n) : +t.dataset.i;
+    if (i != null && !Number.isNaN(i)) { openFromCard(c, i); }
+  });
+  doc.addEventListener('pointerdown', (ev) => {      // a pinned card is dragged by its top line
+    const ch = ev.target.closest && ev.target.closest('.card.pinned .ch');
+    if (!ch || ev.button !== 0 || ev.target.closest('button, a')) { return; }
+    const el = ch.closest('.card'), r = el.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    ev.preventDefault();
+    el.classList.add('drag');
+    const mv = (e) => {
+      el.style.left = Math.max(0, Math.min(window.innerWidth - 60, e.clientX - dx)) + 'px';
+      el.style.top = Math.max(0, Math.min(window.innerHeight - 40, e.clientY - dy)) + 'px';
+    };
+    const up = () => { el.classList.remove('drag'); doc.removeEventListener('pointermove', mv); doc.removeEventListener('pointerup', up); };
+    doc.addEventListener('pointermove', mv);
+    doc.addEventListener('pointerup', up);
+  });
+
+  // ------------------------------------------------------------------ the bar: navigation, previews, link; a short message
+  let toastT = 0;
+  function toast(msg) {
+    let t = $('#toast');
+    if (!t) { t = h('div', 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); doc.body.appendChild(t); }
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  let navT = 0;
+  function navSoon() { if (!navT) { navT = requestAnimationFrame(() => { navT = 0; navState(); }); } }
+  function navState() {
+    const set = (id, on) => { const b = $(id); if (b) { b.disabled = !on; } };
+    set('#backbtn', hix > 0);
+    set('#fwdbtn', hix < hmax);
+    set('#homebtn', !!G && !(panes.length === 1 && panes[0].i === G.root));
+    set('#prevbtn', stage.scrollLeft > 2);
+    set('#nextbtn', panes.length > 0 && stage.scrollLeft < leftFor(panes.length - 1) - 2);
+  }
+  function setPreviews(on) {
+    prefs.previews = !!on;
+    savePrefs();
+    const b = $('#prevwbtn');
+    if (b) { b.setAttribute('aria-pressed', String(prefs.previews)); const s = b.querySelector('.st'); if (s) { s.textContent = prefs.previews ? 'on' : 'off'; } }
+    if (!prefs.previews) { hideCards(); }
+  }
+  function copyLink() {
+    const url = location.href;
+    const done = () => toast('Link to this path copied');
+    const fallback = () => {
+      const ta = h('textarea');
+      ta.value = url;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0';
+      doc.body.appendChild(ta);
+      ta.select();
+      try { doc.execCommand('copy'); done(); } catch (e) { toast(url); }
+      ta.remove();
+    };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(url).then(done, fallback); } else { fallback(); }
+  }
 
   // ------------------------------------------------------------------ overlays: find, map, my notes, help
   let ov = null;
@@ -674,7 +911,7 @@
     html += '<div class="mstates"><span><i class="dot2 demo"></i>not opened yet</span><span><i class="dot2 demo seen"></i>opened</span>'
       + '<span><i class="dot2 demo dug"></i>digested</span><span><i class="dot2 demo seen path"></i>open now</span>'
       + '<span><i class="dot2 demo lib seen"></i>library result</span><span>Within a layer the results are grouped by field. '
-      + 'Hover over a point for its name; click it to go down to it.</span></div></div>';
+      + 'Rest the pointer on a point for its statement; click it to go down to it.</span></div></div>';
     byLayer.forEach((list, Lk) => {
       list.sort((a, b) => {
         const na = N(a), nb = N(b);
@@ -756,32 +993,40 @@
   function openHelp() {
     const body = overlay('help', 'How to read the proof in layers');
     body.innerHTML = '<p>The first pane is the final theorem. Under its proof are the results that the proof quotes; click one and it opens beside, '
-      + 'one layer deeper. The panes stack to the left as you go down; click a narrow strip to come back to it. The gauge on the left shows the '
-      + G.counts.length + ' layers, how many results each has, and (in gold) how many of them you have opened.</p>'
+      + 'one layer deeper, or press <b>Go deeper</b> for the next one you have not opened. The panes stack to the left as you go down; click a '
+      + 'narrow strip to come back to it. The gauge on the left shows the ' + G.counts.length + ' layers, how many results each has, and (in gold) '
+      + 'how many of them you have opened.</p>'
+      + '<p>Rest the pointer on a symbol to see its definition, or on a reference to see its statement. The preview opens beside the pane you '
+      + 'are reading and closes when you move on; <b>Pin</b> keeps it open, and a pinned card can be dragged by its top line. '
+      + '<b>Previews</b> in the bar switches them off.</p>'
       + '<p>A layer is the length of the shortest chain of quotations from the theorem down to a result. “Quoted” means that the note’s proof '
       + 'names it, or that the formal proof uses it; the second list of each pane shows what only the formal proof uses. Definitions are not '
-      + 'layers: hover over a symbol to see its definition. The results of the background library (the units outside the chapters) end the '
+      + 'layers: rest on a symbol to see its definition. The results of the background library (the units outside the chapters) end the '
       + 'descent: the notes quote them by reference.</p>'
       + '<dl><dt><kbd>/</kbd></dt><dd>find a result by name, number or title</dd><dt><kbd>M</kbd></dt><dd>the map of all layers</dd>'
-      + '<dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>the previous or next pane</dd><dt><kbd>D</kbd></dt><dd>mark the last pane digested</dd>'
+      + '<dt><kbd>G</kbd></dt><dd>go deeper from the last pane</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>the previous or next pane</dd>'
+      + '<dt><kbd>Alt</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>back and forward along your path</dd><dt><kbd>Home</kbd></dt><dd>back to the theorem</dd>'
+      + '<dt><kbd>P</kbd></dt><dd>previews on hover on or off</dd><dt><kbd>D</kbd></dt><dd>mark the last pane digested</dd>'
       + '<dt><kbd>Esc</kbd></dt><dd>close a card or a sheet</dd></dl>'
       + '<p>The statements and proofs are those of the notes, which read the Lean text back into mathematics; every statement is tied to its Lean '
-      + 'declaration (the “Lean” part of each pane), and the structured proofs show the formal proofs step by step.</p>';
+      + 'declaration (the “Lean” part of each pane), and the structured proofs show the formal proofs step by step. <b>Link</b> copies the address '
+      + 'of the path you have open, so that someone else can follow it.</p>';
   }
 
   // ------------------------------------------------------------------ keys, history, start
   doc.addEventListener('keydown', (ev) => {
     const typing = ev.target.closest && ev.target.closest('input, textarea, [contenteditable]');
-    if (ev.key === 'Escape') { if (cards.length) { hideCards(); } else { closeOverlay(); } return; }
+    if (ev.key === 'Escape') { if (!closeTop()) { closeOverlay(); } return; }
     if (typing) { return; }
     if (ev.key === '/' || ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k')) { ev.preventDefault(); openFind(); return; }
     if (ev.metaKey || ev.ctrlKey || ev.altKey || ov) { return; }
-    if (ev.key === 'm' || ev.key === 'M') { openMap(); } else if (ev.key === '?') { openHelp(); } else if (ev.key === 'd' || ev.key === 'D') { if (panes.length) { toggleDug(panes[panes.length - 1].i); } } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-      const W = paneW() - spineW(), cur = Math.round(stage.scrollLeft / Math.max(1, W));
-      scrollToPane(Math.max(0, Math.min(panes.length - 1, cur + (ev.key === 'ArrowRight' ? 1 : -1))));
-    }
+    const k = ev.key;
+    if (k === 'm' || k === 'M') { openMap(); } else if (k === '?') { openHelp(); } else if (k === 'd' || k === 'D') { if (panes.length) { toggleDug(panes[panes.length - 1].i); } } else if (k === 'g' || k === 'G') { deeper(panes[panes.length - 1]); } else if (k === 'p' || k === 'P') {
+      setPreviews(!prefs.previews);
+      toast(prefs.previews ? 'Previews on: rest the pointer on a symbol or a reference' : 'Previews off: a click still opens a result beside');
+    } else if (k === 'Home') { ev.preventDefault(); goHome(); } else if (k === 'ArrowRight') { ev.preventDefault(); nextPane(); } else if (k === 'ArrowLeft') { ev.preventDefault(); prevPane(); }
   });
-  window.addEventListener('popstate', route);
+  window.addEventListener('popstate', (ev) => { hix = (ev.state && ev.state.ix) || 0; route(); });
   function route() {
     const m = /#p=([^&]*)/.exec(location.hash);
     const list = m ? m[1].split(',').map((s) => byId.get(decodeURIComponent(s))).filter((i) => i != null) : [];
@@ -796,11 +1041,24 @@
         + (d.commit ? ' · <a href="' + esc(d.commit_url || '#') + '">' + esc(String(d.commit).slice(0, 7)) + '</a>' : '');
     }).catch(() => {});
   }
-  window.__layers = { card: (sel) => showCard(doc.querySelector(sel), true), open: (id) => goTo(byId.get(id)) };   // for tests
-  $('#findbtn').addEventListener('click', openFind);
-  $('#mapbtn').addEventListener('click', () => openMap());
-  $('#notesbtn').addEventListener('click', openNotes);
-  $('#helpbtn').addEventListener('click', openHelp);
+  window.__layers = {                // for tests and for recordings
+    card: (sel) => showCard(doc.querySelector(sel), true), open: (id) => goTo(byId.get(id)),
+    deeper: () => deeper(panes[panes.length - 1]), previews: (on) => setPreviews(on), home: goHome,
+    left: () => stage.scrollLeft, leftFor: (k) => leftFor(k), cards: () => cards.map((c) => ({ pinned: c.pinned, side: c.el.dataset.side })),
+  };
+  const bind = (id, f) => { const b = $(id); if (b) { b.addEventListener('click', f); } };
+  bind('#findbtn', openFind);
+  bind('#mapbtn', () => openMap());
+  bind('#notesbtn', openNotes);
+  bind('#helpbtn', openHelp);
+  bind('#backbtn', () => { if (hix > 0) { history.back(); } });
+  bind('#fwdbtn', () => { if (hix < hmax) { history.forward(); } });
+  bind('#homebtn', goHome);
+  bind('#prevbtn', prevPane);
+  bind('#nextbtn', nextPane);
+  bind('#prevwbtn', () => setPreviews(!prefs.previews));
+  bind('#linkbtn', copyLink);
+  setPreviews(prefs.previews);
 
   getJSON('data/graph.json').then((g) => {
     G = g;
@@ -810,6 +1068,7 @@
     usedBy.forEach((l) => l.sort((a, b) => (N(a).L == null) - (N(b).L == null) || (N(a).L || 0) - (N(b).L || 0)));
     KEY = 'rb-layers:' + String((G.artifact || {}).commit || 'local').slice(0, 12);
     store = Object.assign({ seen: {}, dug: {}, notes: {} }, loadStore());
+    hix = hmax = (history.state && history.state.ix) || 0;
     const sub = $('#sub');
     sub.textContent = (G.artifact.repository || '') + (G.artifact.edition ? ' · ' + G.artifact.edition : '') + ' · ' + G.counts.length + ' layers';
     buildGauge();
